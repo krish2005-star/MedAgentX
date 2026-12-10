@@ -1,0 +1,17 @@
+{
+  "dataset": {
+    "name": "PrimeKG",
+    "version": "2.1",
+    "source": "https://dataverse.harvard.edu/api/access/datafile/6180620",
+    "license": "CC0-1.0 deposit; retain applicable upstream terms and attribution",
+    "kind": "actual"
+  },
+  "parent": {
+    "doi": "10.7910/DVN/IXA7BM",
+    "file_id": 6180620,
+    "filename": "kg.csv",
+    "bytes": 981751236,
+    "md5_as_published": "aac8191d4fbc5bf09cdf8c3c78b4e75f",
+    "full_file_verified": false
+  }
+}

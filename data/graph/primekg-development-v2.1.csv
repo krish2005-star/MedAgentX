@@ -1,0 +1,32 @@
+relation,display_relation,x_index,x_id,x_type,x_name,x_source,y_index,y_id,y_type,y_name,y_source
+disease_phenotype_positive,phenotype present,27845,13330,disease,agenesis of the corpus callosum and congenital lymphedema,MONDO,84456,2020,effect/phenotype,Gastroesophageal reflux,HPO
+disease_phenotype_positive,phenotype present,28441,33946,disease,hereditary angioedema with C1Inh deficiency,MONDO,23157,2013,effect/phenotype,Vomiting,HPO
+disease_phenotype_positive,phenotype present,28441,33946,disease,hereditary angioedema with C1Inh deficiency,MONDO,23158,2027,effect/phenotype,Abdominal pain,HPO
+disease_phenotype_positive,phenotype present,29033,9427,disease,infantile hypophosphatasia,MONDO,23157,2013,effect/phenotype,Vomiting,HPO
+disease_phenotype_positive,phenotype present,29624,32875,disease,short stature and microcephaly with genital anomalies,MONDO,84456,2020,effect/phenotype,Gastroesophageal reflux,HPO
+disease_phenotype_positive,phenotype present,29625,8311,disease,progeria-short stature-pigmented nevi syndrome,MONDO,23157,2013,effect/phenotype,Vomiting,HPO
+disease_phenotype_positive,phenotype present,29627,8630,disease,"urinary bladder, atony of",MONDO,84456,2020,effect/phenotype,Gastroesophageal reflux,HPO
+disease_phenotype_positive,phenotype present,30182,10141,disease,tiglic acidemia,MONDO,85193,2574,effect/phenotype,Episodic abdominal pain,HPO
+disease_phenotype_positive,phenotype present,30753,10778,disease,cyclic vomiting syndrome,MONDO,23157,2013,effect/phenotype,Vomiting,HPO
+disease_phenotype_positive,phenotype present,30753,10778,disease,cyclic vomiting syndrome,MONDO,33733,2076,effect/phenotype,Migraine,HPO
+disease_phenotype_positive,phenotype present,30753,10778,disease,cyclic vomiting syndrome,MONDO,22824,1638,effect/phenotype,Cardiomyopathy,HPO
+disease_phenotype_positive,phenotype present,30753,10778,disease,cyclic vomiting syndrome,MONDO,22478,1510,effect/phenotype,Growth delay,HPO
+disease_phenotype_positive,phenotype present,30753,10778,disease,cyclic vomiting syndrome,MONDO,86892,7018,effect/phenotype,Attention deficit hyperactivity disorder,HPO
+disease_phenotype_positive,phenotype present,30753,10778,disease,cyclic vomiting syndrome,MONDO,23158,2027,effect/phenotype,Abdominal pain,HPO
+disease_phenotype_positive,phenotype present,31335,14609,disease,cognitive impairment - coarse facies - heart defects - obesity - pulmonary involvement - short stature - skeletal dysplasia syndrome,MONDO,84456,2020,effect/phenotype,Gastroesophageal reflux,HPO
+disease_phenotype_positive,phenotype present,32293,19111,disease,familial thrombocytosis,MONDO,26336,100749,effect/phenotype,Chest pain,HPO
+disease_phenotype_positive,phenotype present,28414,11895,disease,idiopathic hypereosinophilic syndrome,MONDO,22859,1635,effect/phenotype,Congestive heart failure,HPO
+disease_phenotype_positive,phenotype present,28414,11895,disease,idiopathic hypereosinophilic syndrome,MONDO,84949,1727,effect/phenotype,Thromboembolic stroke,HPO
+disease_phenotype_positive,phenotype present,28414,11895,disease,idiopathic hypereosinophilic syndrome,MONDO,23157,2013,effect/phenotype,Vomiting,HPO
+disease_phenotype_positive,phenotype present,28414,11895,disease,idiopathic hypereosinophilic syndrome,MONDO,23158,2027,effect/phenotype,Abdominal pain,HPO
+disease_phenotype_positive,phenotype present,28414,11895,disease,idiopathic hypereosinophilic syndrome,MONDO,94148,2028,effect/phenotype,Chronic diarrhea,HPO
+disease_phenotype_positive,phenotype present,28414,11895,disease,idiopathic hypereosinophilic syndrome,MONDO,23011,2094,effect/phenotype,Dyspnea,HPO
+disease_phenotype_positive,phenotype present,28414,11895,disease,idiopathic hypereosinophilic syndrome,MONDO,26160,12735,effect/phenotype,Cough,HPO
+disease_phenotype_positive,phenotype present,28414,11895,disease,idiopathic hypereosinophilic syndrome,MONDO,26336,100749,effect/phenotype,Chest pain,HPO
+disease_phenotype_positive,phenotype present,32552,20560,disease,atypical teratoid rhabdoid tumor,MONDO,22977,2017,effect/phenotype,Nausea and vomiting,HPO
+disease_phenotype_positive,phenotype present,32553,20561,disease,myxoid/round cell liposarcoma,MONDO,23158,2027,effect/phenotype,Abdominal pain,HPO
+disease_phenotype_positive,phenotype present,32792,18669,disease,snakebite envenomation,MONDO,23157,2013,effect/phenotype,Vomiting,HPO
+disease_phenotype_positive,phenotype present,27606,8434,disease,Smith-Magenis syndrome,MONDO,84456,2020,effect/phenotype,Gastroesophageal reflux,HPO
+disease_phenotype_positive,phenotype present,22859,1635,effect/phenotype,Congestive heart failure,HPO,27589,9292,disease,glycogen storage disease due to glycogen branching enzyme deficiency,MONDO
+disease_phenotype_positive,phenotype present,22859,1635,effect/phenotype,Congestive heart failure,HPO,32213,100280,disease,Waldenstrom macroglobulinemia,MONDO
+disease_phenotype_positive,phenotype present,89515,12734,effect/phenotype,Ketotic hypoglycemia,HPO,27648,8733,disease,familial glucocorticoid deficiency,MONDO

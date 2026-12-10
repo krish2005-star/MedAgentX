@@ -1,0 +1,111 @@
+{
+  "dataset": {
+    "name": "PrimeKG development excerpt",
+    "version": "2.1",
+    "source": "https://dataverse.harvard.edu/api/access/datafile/6180620",
+    "license": "CC0-1.0 deposit; MONDO and HPO attribution retained",
+    "kind": "actual"
+  },
+  "sha256": "97d51b75ea3c662fa684405b277f813ed14b99a1e6faa3b41f7251b3cfad8bb5",
+  "retrieved_on": "2026-12-11",
+  "parent": {
+    "doi": "10.7910/DVN/IXA7BM",
+    "file_id": 6180620,
+    "filename": "kg.csv",
+    "bytes": 981751236,
+    "md5_as_published": "aac8191d4fbc5bf09cdf8c3c78b4e75f",
+    "full_file_verified": false
+  },
+  "header_range": {
+    "start_inclusive": 0,
+    "end_inclusive": 4095,
+    "sha256": "1cb3fef2997c29bfc00d582b6213e3892f84b51be25abe1a5e44b7e68f0a4d9b"
+  },
+  "ranges": [
+    {
+      "start_inclusive": 351000000,
+      "end_inclusive": 351016383,
+      "sha256": "b5875fa4d0045adcdbc2df7eb12d55f07ebffc9dbaafad3d31b810d4e75e40e4"
+    },
+    {
+      "start_inclusive": 353000000,
+      "end_inclusive": 353016383,
+      "sha256": "a055a4950e7e49534d15cb6f24d1ece20feffea8aac046495141ee66a50e5bf4"
+    },
+    {
+      "start_inclusive": 355000000,
+      "end_inclusive": 355016383,
+      "sha256": "d83e2bc9b814fd7f160ea35af4ad3fab1b7d3f4b5f7d96e5051baf661b7a7c60"
+    },
+    {
+      "start_inclusive": 357000000,
+      "end_inclusive": 357016383,
+      "sha256": "e7da4e3e2b14d4cc998cbd6cf58c2494b28adc7d9d3787aa6b179cae31041aff"
+    },
+    {
+      "start_inclusive": 359000000,
+      "end_inclusive": 359016383,
+      "sha256": "d4ac782eb9f9ace7f993de17ad4183ac6b26f8fb135064b102f61068dd91184a"
+    },
+    {
+      "start_inclusive": 361000000,
+      "end_inclusive": 361016383,
+      "sha256": "679c0d41a08d936aad1757604cb0273f4300803f2a9d8a56774de6def3b6904e"
+    },
+    {
+      "start_inclusive": 363000000,
+      "end_inclusive": 363016383,
+      "sha256": "24ee20902ae5b0fe178e40cf715a3a0568f721d973a855f2021279b4a92685b4"
+    },
+    {
+      "start_inclusive": 365000000,
+      "end_inclusive": 365016383,
+      "sha256": "85c1658ed1f414ed418ea74427abc477ed8ccd917e1a577f1f784efef4cd25ea"
+    },
+    {
+      "start_inclusive": 367000000,
+      "end_inclusive": 367016383,
+      "sha256": "c16b58fdf0cd425e3208278f0bb7d18bb53f7b80230f9fc036837373d9b1a894"
+    },
+    {
+      "start_inclusive": 369000000,
+      "end_inclusive": 369016383,
+      "sha256": "0df574a886ea7daade53fe372d2f9fb3836491866c106ef7691efd049859689b"
+    },
+    {
+      "start_inclusive": 371000000,
+      "end_inclusive": 371016383,
+      "sha256": "f9ba65ec4e576ff08b98c641ada96fcd8befaaa267c3b9e08f471a38e97a2123"
+    },
+    {
+      "start_inclusive": 373000000,
+      "end_inclusive": 373016383,
+      "sha256": "5d87044a0d54738e81585f1cfc22077292746c38ded8302c28210808a6274880"
+    },
+    {
+      "start_inclusive": 698000000,
+      "end_inclusive": 698016383,
+      "sha256": "28c9359adb1e7fa4ab0e96297ffe68bd8425714f2ffc4f8a339e7e0c0d4fd773"
+    },
+    {
+      "start_inclusive": 702000000,
+      "end_inclusive": 702016383,
+      "sha256": "ac89e168b93a82f5e9e2a950a29c7c2f1f6ec7ee0494b1ae0f667c7d05c0ea2e"
+    }
+  ],
+  "selection": {
+    "relation": "disease_phenotype_positive",
+    "endpoint_sources": [
+      "HPO",
+      "MONDO"
+    ],
+    "endpoint_name_regex": "\\b(?:wheez\\w*|asthma|dyspnea|cough|chest pain|myocardial infarction|heart failure|dizziness|numbness|stroke|abdominal pain|reflux|hypoglyc\\w*|diarrhea|vomiting|nausea)\\b",
+    "method": "Drop first and last line per body range; parse complete UTF-8 CSV lines; keep matching rows in range order; deduplicate exact rows."
+  },
+  "attribution": [
+    "https://doi.org/10.1038/s41597-023-01960-3",
+    "https://doi.org/10.7910/DVN/IXA7BM",
+    "https://human-phenotype-ontology.github.io/license.html",
+    "https://mondo.monarchinitiative.org/"
+  ]
+}

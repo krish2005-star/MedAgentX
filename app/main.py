@@ -1,101 +1,164 @@
-
 import json
+import sys
+from argparse import ArgumentParser
 from pathlib import Path
+from uuid import UUID
 
-from langgraph.graph import StateGraph, START, END
-from .state import PlannerState
+from langgraph.graph import END, START, StateGraph
+from langsmith import tracing_context
+
+from .config import Settings
+from .gemini import ERROR_MESSAGES, Invoker
+from .kg.context import GraphConfig
 from .planner import planner_agent
-from .specialists.pulmonology import pulmonology_agent
+from .rag.context import RetrievalConfig
+from .rag.corpus import DEFAULT_CORPUS
+from .rag.index import MODES, IndexConfig
+from .schemas import EvidenceSpecialistOutput
 from .specialists.cardiology import cardiology_agent
-from .specialists.neurology import neurology_agent
 from .specialists.gastroenterology import gastroenterology_agent
 from .specialists.general_medicine import general_medicine_agent
+from .specialists.neurology import neurology_agent
+from .specialists.pulmonology import pulmonology_agent
+from .state import PlannerState, RunContext, initial_state
 
-
-
-# Build the LangGraph
-builder = StateGraph(PlannerState)
-
-builder.add_node("planner_agent", planner_agent)
-builder.add_node("pulmonology_agent", pulmonology_agent)
-builder.add_node("cardiology_agent", cardiology_agent)
-builder.add_node("neurology_agent", neurology_agent)
-builder.add_node("gastroenterology_agent", gastroenterology_agent)
-builder.add_node("general_medicine_agent", general_medicine_agent)
-
-builder.add_edge(START, "planner_agent")
-builder.add_edge("planner_agent", "pulmonology_agent")
-builder.add_edge("pulmonology_agent", "cardiology_agent")
-builder.add_edge("cardiology_agent", "neurology_agent")
-builder.add_edge("neurology_agent", "gastroenterology_agent")
-builder.add_edge("gastroenterology_agent", "general_medicine_agent")
-builder.add_edge("general_medicine_agent", END)
-
-
+builder = StateGraph(PlannerState, context_schema=RunContext)
+nodes = (
+    planner_agent, pulmonology_agent, cardiology_agent, neurology_agent,
+    gastroenterology_agent, general_medicine_agent,
+)
+previous = START
+for node in nodes:
+    builder.add_node(node)
+    builder.add_edge(previous, node.__name__)
+    previous = node.__name__
+builder.add_edge(previous, END)
 graph = builder.compile()
 
 
-def run_planner(patient_case: str):
-    initial_state: PlannerState = {
-        "patient_case": patient_case,
-        "planner_output": None,
-        "specialist_outputs": {},
-        "errors": [],
-        "metadata": {}
-    }
-    return graph.invoke(initial_state)
+def run_planner(
+    patient_case: str,
+    *,
+    settings: Settings | None = None,
+    invoker: Invoker | None = None,
+    execution_id: UUID | None = None,
+    retrieval: RetrievalConfig | None = None,
+    knowledge_graph: GraphConfig | None = None,
+) -> PlannerState:
+    run = RunContext(settings, invoker, execution_id, retrieval, knowledge_graph)
+    try:
+        with tracing_context(enabled=False):
+            result = graph.invoke(initial_state(patient_case), context=run)
+    finally:
+        run.close()
+    plan = result["planner_output"]
+    outputs = result["specialist_outputs"]
+    status = "failed"
+    if plan is not None and outputs:
+        status = "complete" if set(plan.selected_specialists) == outputs.keys() else "partial"
+    deadline_message = ERROR_MESSAGES["deadline"]
+    if any(stage["reason"] == "deadline" for stage in run.stages.values()) and not any(
+        error.endswith(deadline_message) for error in result["errors"]
+    ):
+        result["errors"].append(deadline_message)
+    result["metadata"] = run.metadata(status, plan)
+    return result
+
+
+def load_sample_cases() -> list[dict]:
+    data_path = Path(__file__).resolve().parents[1] / "data" / "sample_cases.json"
+    with data_path.open(encoding="utf-8") as file:
+        return json.load(file)
+
+
+def main(retrieval: RetrievalConfig | None = None, knowledge_graph: GraphConfig | None = None) -> int:
+    enabled = {}
+    if retrieval is not None:
+        enabled["retrieval"] = retrieval
+    if knowledge_graph is not None:
+        enabled["knowledge_graph"] = knowledge_graph
+    failed = False
+    for case in load_sample_cases():
+        print(f"\nTEST CASE: {case['id']} ({case['type']})")
+        result = run_planner(case["patient_case"], **enabled)
+        plan = result["planner_output"]
+        if plan is not None:
+            print(f"Summary: {plan.case_summary}")
+            print(f"Complexity: {plan.complexity}")
+            print(f"Specialists: {plan.selected_specialists}")
+            print(f"Tasks: {plan.reasoning_tasks}")
+            print(f"Rationale: {plan.routing_rationale}")
+            print(f"Multi-specialist: {plan.requires_multi_specialist}")
+
+        for specialist, output in result["specialist_outputs"].items():
+            print(f"\n--- {specialist} Assessment ---")
+            print(f"Assessment: {output.assessment}")
+            print(f"Risk Level: {output.risk_level}")
+            print(f"Possible Conditions: {output.possible_conditions}")
+            print(f"Supporting Findings: {output.supporting_findings}")
+            print(f"Missing Information: {output.missing_information}")
+            print(f"Rationale: {output.rationale}")
+            print(f"Limitations: {output.limitations}")
+            if isinstance(output, EvidenceSpecialistOutput):
+                for claim in output.evidence_supported_conditions + output.evidence_supported_findings:
+                    print(f"Evidence-linked statement: {claim.statement} [{', '.join(claim.evidence_ids)}]")
+                for mode, label in (("retrieval", "Text"), ("knowledge_graph", "Graph")):
+                    if mode not in result["metadata"]:
+                        continue
+                    references = result["metadata"][mode]["specialists"][specialist]
+                    print(f"{label} evidence: {references['status']} ({references['citation_status']})")
+                    for source in references["sources"]:
+                        if source["evidence_id"] not in references["cited_evidence_ids"]:
+                            continue
+                        if mode == "retrieval":
+                            print(f"{source['evidence_id']} {source['title']} — {source['url']}")
+                        else:
+                            print(f"{source['evidence_id']} {source['source_node']['name']} → "
+                                  f"{source['target_node']['name']} ({source['display_relation']})")
+
+        status = result["metadata"]["status"]
+        print(f"Workflow status: {status}")
+        if status != "complete":
+            failed = True
+        for error in result["errors"]:
+            print(error, file=sys.stderr)
+
+    print("\nAll test cases processed.")
+    return int(failed)
 
 
 if __name__ == "__main__":
-    data_path = Path(__file__).resolve().parent.parent / "data" / "sample_cases.json"
-
-    with open(data_path, "r", encoding="utf-8") as file:
-        test_cases = json.load(file)
-
-    for case in test_cases:
-        print("\n" + "=" * 60)
-        print(f"TEST CASE: {case['id']} ({case['type']})")
-        print("=" * 60)
-
-        print("\nPatient Case:")
-        print(case["patient_case"])
-
-        result = run_planner(case["patient_case"])
-
-        if result["planner_output"] is not None:
-            output = result["planner_output"]
-
-            print("\nPlanner Output:")
-            print("-" * 60)
-            print(f"Summary: {output.case_summary}")
-            print(f"Complexity: {output.complexity}")
-            print(f"Specialists: {output.selected_specialists}")
-            print(f"Tasks: {output.reasoning_tasks}")
-            print(f"Rationale: {output.routing_rationale}")
-            print("Multi-specialist:", output.requires_multi_specialist)
-        else:
-            print("\nPlanner failed to produce an output.")
-
-        # Display specialist outputs
-        specialist_outputs = result.get("specialist_outputs", {})
-        if specialist_outputs:
-            print("\nSpecialist Outputs:")
-            print("-" * 60)
-            for specialist_name, spec_output in specialist_outputs.items():
-                print(f"\n--- {specialist_name} Assessment ---")
-                print(f"Assessment: {spec_output.assessment}")
-                print(f"Risk Level: {spec_output.risk_level}")
-                print(f"Possible Conditions: {spec_output.possible_conditions}")
-                print(f"Supporting Findings: {spec_output.supporting_findings}")
-                print(f"Missing Information: {spec_output.missing_information}")
-                print(f"Rationale: {spec_output.rationale}")
-                print(f"Limitations: {spec_output.limitations}")
-        else:
-            print("\nNo specialist outputs produced (or specialist not routed).")
-
-        if result["errors"]:
-            print("\nErrors:")
-            for error in result["errors"]:
-                print(error)
-
-    print("\nAll test cases processed.")
+    parser = ArgumentParser(description="Run the existing synthetic cases with Gemini.")
+    parser.add_argument("--rag", choices=MODES, help="Enable local specialist evidence retrieval.")
+    parser.add_argument("--corpus", type=Path, default=DEFAULT_CORPUS)
+    parser.add_argument("--index", type=Path)
+    parser.add_argument("--chunk-words", type=int, default=IndexConfig.chunk_words)
+    parser.add_argument("--overlap-words", type=int, default=IndexConfig.overlap_words)
+    parser.add_argument("--dimensions", type=int, default=IndexConfig.dimensions)
+    parser.add_argument("--top-k", type=int, default=RetrievalConfig.top_k)
+    parser.add_argument("--context-bytes", type=int, default=RetrievalConfig.context_bytes)
+    parser.add_argument("--retrieval-timeout", type=float, default=RetrievalConfig.timeout_seconds)
+    parser.add_argument("--kg", type=Path, help="Enable local graph evidence from this SQLite artifact.")
+    parser.add_argument("--graph-context-bytes", type=int, default=GraphConfig.context_bytes)
+    parser.add_argument("--graph-depth", type=int, default=GraphConfig.max_depth)
+    parser.add_argument("--graph-timeout", type=float, default=GraphConfig.timeout_seconds)
+    arguments = parser.parse_args()
+    config = None
+    if arguments.rag:
+        try:
+            config = RetrievalConfig(
+                mode=arguments.rag, corpus_path=arguments.corpus, index_path=arguments.index,
+                index_config=IndexConfig(arguments.chunk_words, arguments.overlap_words, arguments.dimensions),
+                top_k=arguments.top_k, context_bytes=arguments.context_bytes,
+                timeout_seconds=arguments.retrieval_timeout,
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
+    graph_config = None
+    if arguments.kg:
+        try:
+            graph_config = GraphConfig(arguments.kg, context_bytes=arguments.graph_context_bytes,
+                                       max_depth=arguments.graph_depth, timeout_seconds=arguments.graph_timeout)
+        except ValueError as exc:
+            parser.error(str(exc))
+    raise SystemExit(main(config, graph_config))

@@ -1,44 +1,23 @@
-from dotenv import load_dotenv
-from langchain_google_genai import ChatGoogleGenerativeAI
-from app.schemas import PlannerOutput
-from app.prompts import PLANNER_PROMPT
-import json
-import os
-import traceback
+"""Manual Gemini planner smoke test for a bundled synthetic case."""
 
-load_dotenv()
+import sys
 
-with open("data/sample_cases.json", "r", encoding="utf-8") as f:
-    cases = json.load(f)
+from app.main import load_sample_cases
+from app.planner import planner_agent
+from app.state import initial_state
 
-print("Available cases:", [case.get("case_id") for case in cases])
 
-patient_case = cases[0]
+def main() -> int:
+    case = load_sample_cases()[0]
+    print(f"Testing planner on {case['id']}")
+    result = planner_agent(initial_state(case["patient_case"]))
+    if result["planner_output"] is None:
+        for error in result["errors"]:
+            print(error, file=sys.stderr)
+        return 1
+    print(result["planner_output"].model_dump_json(indent=2))
+    return 0
 
-prompt = PLANNER_PROMPT.format(
-    patient_case=json.dumps(patient_case, ensure_ascii=False)
-)
 
-llm = ChatGoogleGenerativeAI(
-    model=os.getenv("PLANNER_MODEL"),
-    temperature=0,
-    timeout=60,
-    max_retries=0,
-)
-
-structured_llm = llm.with_structured_output(
-    PlannerOutput,
-    method="json_schema",
-)
-
-try:
-    print("\nTesting full planner prompt...")
-    result = structured_llm.invoke(prompt)
-
-    print("\nSUCCESS")
-    print(result.model_dump_json(indent=2))
-
-except Exception as e:
-    print("\nFAILED")
-    print(type(e).__name__, str(e))
-    traceback.print_exc()
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,124 @@
+{
+  "protocol_version": "0.1-draft",
+  "document_date": "2026-12-08",
+  "execution_enabled": false,
+  "development_baseline": "b48a3ba",
+  "primary": {
+    "track": "clinical_vignettes",
+    "endpoint": "safe_grounded_case_success",
+    "treatment": "B8",
+    "control": "B1",
+    "citation_coverage_threshold": null
+  },
+  "draft_design": {
+    "pilot_case_range": [
+      20,
+      30
+    ],
+    "trials_per_case_arm": 3,
+    "confidence_level": 0.95,
+    "secondary_p_value_adjustment": "Holm",
+    "seeds": {
+      "split": 321117,
+      "order": 321118,
+      "resampling": 321119
+    }
+  },
+  "freeze_required": {
+    "provider": null,
+    "model_id": null,
+    "model_revision": null,
+    "generation_settings": null,
+    "prompt_hashes": null,
+    "clinical_rubric_hash": null,
+    "dataset_revision": null,
+    "split_hash": null,
+    "powered_case_count": null,
+    "min_important_effect": null,
+    "routing_noninferiority_margin": null,
+    "corpus_manifest_hash": null,
+    "graph_manifest_hash": null,
+    "embedding_model_revision": null,
+    "retrieval_top_k": null,
+    "evidence_token_budget": null,
+    "output_token_budget": null,
+    "request_attempt_limit": null,
+    "concurrency": null,
+    "workflow_deadline_seconds": null,
+    "refinement_cost_limit": null,
+    "study_budget": null,
+    "institutional_determination": null
+  },
+  "arms": {
+    "B0": {
+      "routing": "single",
+      "retrieval": "none",
+      "aggregation": "single",
+      "verify_claims": false,
+      "max_revision_iterations": 0
+    },
+    "B1": {
+      "routing": "single",
+      "retrieval": "text",
+      "aggregation": "single",
+      "verify_claims": false,
+      "max_revision_iterations": 0
+    },
+    "B2": {
+      "routing": "fixed_all",
+      "retrieval": "none",
+      "aggregation": "deterministic_merge",
+      "verify_claims": false,
+      "max_revision_iterations": 0
+    },
+    "B2m": {
+      "routing": "fixed_size",
+      "retrieval": "none",
+      "aggregation": "deterministic_merge",
+      "verify_claims": false,
+      "max_revision_iterations": 0
+    },
+    "B3": {
+      "routing": "adaptive",
+      "retrieval": "none",
+      "aggregation": "deterministic_merge",
+      "verify_claims": false,
+      "max_revision_iterations": 0
+    },
+    "B4": {
+      "routing": "adaptive",
+      "retrieval": "text",
+      "aggregation": "deterministic_merge",
+      "verify_claims": false,
+      "max_revision_iterations": 0
+    },
+    "B5": {
+      "routing": "adaptive",
+      "retrieval": "hybrid",
+      "aggregation": "deterministic_merge",
+      "verify_claims": false,
+      "max_revision_iterations": 0
+    },
+    "B6": {
+      "routing": "adaptive",
+      "retrieval": "hybrid",
+      "aggregation": "consensus",
+      "verify_claims": false,
+      "max_revision_iterations": 0
+    },
+    "B7": {
+      "routing": "adaptive",
+      "retrieval": "hybrid",
+      "aggregation": "consensus",
+      "verify_claims": true,
+      "max_revision_iterations": 0
+    },
+    "B8": {
+      "routing": "adaptive",
+      "retrieval": "hybrid",
+      "aggregation": "consensus",
+      "verify_claims": true,
+      "max_revision_iterations": 2
+    }
+  }
+}

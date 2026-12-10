@@ -1,20 +1,142 @@
-from typing import TypedDict, Optional
-from .schemas import PlannerOutput
+from datetime import datetime, timezone
+from time import monotonic, sleep
+from typing import TypedDict
+from uuid import UUID, uuid4
 
-
-class PlannerState(TypedDict):
-    patient_case: str
-    planner_output: Optional[PlannerOutput]
-    errors: list[str]
-    metadata: dict
-    from typing import TypedDict, Optional
-
+from .config import ConfigurationError, Settings, load_settings
+from .gemini import GeminiTransport, Invoker, ModelCalls, sdk_versions
+from .kg.context import GraphConfig, GraphSession
+from .rag.context import RetrievalConfig, RetrievalSession
 from .schemas import PlannerOutput, SpecialistOutput
 
 
 class PlannerState(TypedDict):
     patient_case: str
-    planner_output: Optional[PlannerOutput]
+    planner_output: PlannerOutput | None
     specialist_outputs: dict[str, SpecialistOutput]
     errors: list[str]
     metadata: dict
+
+
+def initial_state(patient_case: str) -> PlannerState:
+    return {
+        "patient_case": patient_case,
+        "planner_output": None,
+        "specialist_outputs": {},
+        "errors": [],
+        "metadata": {},
+    }
+
+
+def valid_case(patient_case: object) -> bool:
+    return isinstance(patient_case, str) and bool(patient_case.strip())
+
+
+class RunContext:
+    def __init__(
+        self,
+        settings: Settings | None = None,
+        invoker: Invoker | None = None,
+        execution_id: UUID | None = None,
+        retrieval: RetrievalConfig | None = None,
+        knowledge_graph: GraphConfig | None = None,
+    ):
+        if execution_id is not None and not isinstance(execution_id, UUID):
+            raise ValueError("The study execution ID must be a UUID.")
+        self.settings = settings
+        self.invoker = invoker
+        self.mocked = invoker is not None
+        self.execution_id = execution_id
+        self.run_id = uuid4()
+        self.started_at = datetime.now(timezone.utc).isoformat()
+        self.clock = monotonic
+        self.started = self.clock()
+        self.calls = None
+        self.transport = None
+        self.stages = {}
+        self.retrieval = RetrievalSession(retrieval) if retrieval is not None else None
+        self.knowledge_graph = GraphSession(knowledge_graph) if knowledge_graph is not None else None
+
+    def prepare(self) -> ModelCalls:
+        if self.calls is not None:
+            return self.calls
+        if self.settings is None:
+            self.settings = Settings(planner_model="gemini-offline-fixture") if self.mocked else load_settings()
+        if self.invoker is None:
+            key = self.settings.api_key
+            if key is None or not key.get_secret_value().strip():
+                raise ConfigurationError("Set GOOGLE_API_KEY or GEMINI_API_KEY.")
+            self.transport = GeminiTransport(key)
+            self.invoker = self.transport
+        self.calls = ModelCalls(
+            self.settings, self.invoker, self.started + self.settings.run_budget,
+            clock=self.clock, sleeper=sleep,
+        )
+        self.calls.stages = self.stages
+        return self.calls
+
+    def record(self, stage: str, status: str, reason: str) -> None:
+        self.stages[stage] = {
+            "status": status,
+            "reason": reason,
+            "latency_seconds": None,
+            "attempt_count": 0,
+            "retry_count": 0,
+            "attempts": [],
+        }
+
+    def close(self) -> None:
+        if self.knowledge_graph is not None:
+            self.knowledge_graph.close()
+        if self.transport is not None:
+            self.transport.close()
+
+    def metadata(self, status: str, plan: PlannerOutput | None) -> dict:
+        all_attempts = [attempt for stage in self.stages.values() for attempt in stage["attempts"]]
+        usages = [attempt["usage"] for attempt in all_attempts if attempt["usage"] is not None]
+        observed = {}
+        coverage = {}
+        for field in ("input_tokens", "output_tokens", "total_tokens", "cached_input_tokens", "reasoning_tokens"):
+            counts = [usage[field] for usage in usages if usage[field] is not None]
+            observed[field] = sum(counts) if counts else None
+            coverage[field] = len(counts)
+        policy = None
+        if self.settings is not None:
+            policy = self.settings.model_dump()
+        result = {
+            "schema_version": 1,
+            "run_id": str(self.run_id),
+            "execution_id": str(self.execution_id) if self.execution_id else None,
+            "started_at_utc": self.started_at,
+            "latency_seconds": self.clock() - self.started,
+            "status": status,
+            "mode": "mocked" if self.mocked else "gemini",
+            "provider": "google_genai",
+            "dependencies": sdk_versions(),
+            "settings": policy,
+            "complexity": plan.complexity if plan else None,
+            "selected_specialists": plan.selected_specialists if plan else [],
+            "stages": self.stages,
+            "attempt_count": len(all_attempts),
+            "retry_count": sum(stage["retry_count"] for stage in self.stages.values()),
+            "usage": observed,
+            "usage_coverage": coverage,
+            "attempts_with_usage": len(usages),
+            "estimated_cost": None,
+        }
+        if self.retrieval is not None:
+            result["retrieval"] = self.retrieval.metadata()
+        if self.knowledge_graph is not None:
+            result["knowledge_graph"] = self.knowledge_graph.metadata()
+            result["evidence_availability"] = {}
+            for role, graph_stage in self.knowledge_graph.stages.items():
+                modalities = {"graph": graph_stage["status"]}
+                if self.retrieval is not None and role in self.retrieval.stages:
+                    modalities["text"] = self.retrieval.stages[role]["status"]
+                available = sum(value == "available" for value in modalities.values())
+                if not available:
+                    status = "evidence_free"
+                else:
+                    status = "available" if available == len(modalities) else "degraded"
+                result["evidence_availability"][role] = {"status": status, **modalities}
+        return result

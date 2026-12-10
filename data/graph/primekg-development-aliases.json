@@ -1,0 +1,4 @@
+[
+  {"type": "effect/phenotype", "namespace": "HPO", "native_id": "2094", "term": "shortness of breath", "kind": "synonym"},
+  {"type": "effect/phenotype", "namespace": "HPO", "native_id": "2094", "term": "breathlessness", "kind": "synonym"}
+]

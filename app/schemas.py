@@ -1,46 +1,93 @@
-from typing import Literal
-from pydantic import BaseModel, Field, field_validator, model_validator
+from typing import Annotated, Literal
 
-from .registry import SPECIALIST_REGISTRY
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, field_validator, model_validator
+
+from .registry import SPECIALIST_REGISTRY, canonical_specialist
+
+Nonblank = Annotated[str, StringConstraints(min_length=1, strip_whitespace=True)]
 
 
-class PlannerOutput(BaseModel):
-    case_summary: str
+class AgentOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid", revalidate_instances="always", hide_input_in_errors=True)
+
+
+class SpecialistTasks(AgentOutput):
+    specialist: Nonblank
+    tasks: list[Nonblank] = Field(min_length=1)
+
+    _canonicalize = field_validator("specialist")(canonical_specialist)
+
+
+class PlannerOutput(AgentOutput):
+    case_summary: Nonblank
     complexity: Literal["LOW", "MEDIUM", "HIGH"]
-    selected_specialists: list[str]
-    reasoning_tasks: list[str]
-    routing_rationale: str
-    requires_multi_specialist: bool
+    selected_specialists: list[Nonblank] = Field(min_length=1, max_length=len(SPECIALIST_REGISTRY))
+    reasoning_tasks: list[Nonblank] = Field(default_factory=list)
+    routing_rationale: Nonblank
+    requires_multi_specialist: StrictBool
+    specialist_tasks: list[SpecialistTasks] | None = None
 
     @field_validator("selected_specialists")
     @classmethod
-    def validate_specialists(cls, specialists):
-        for specialist in specialists:
-            if specialist not in SPECIALIST_REGISTRY:
-                raise ValueError(
-                    f"Invalid specialist selected: {specialist}"
-                )
-        return specialists
+    def validate_specialists(cls, specialists: list[str]) -> list[str]:
+        canonical = [canonical_specialist(name) for name in specialists]
+        if len(set(canonical)) != len(canonical):
+            raise ValueError("Selected specialists must be unique.")
+        return canonical
 
     @model_validator(mode="after")
-    def validate_multi_specialist(self):
-        expected = len(self.selected_specialists) > 1
+    def validate_route(self):
+        count = len(self.selected_specialists)
+        limit = {"LOW": 1, "MEDIUM": 2, "HIGH": len(SPECIALIST_REGISTRY)}[self.complexity]
+        if count > limit:
+            raise ValueError("Specialist count is inconsistent with case complexity.")
+        if self.requires_multi_specialist != (count > 1):
+            raise ValueError("The multi-specialist flag must match the specialist count.")
+        if self.specialist_tasks is None:
+            if not self.reasoning_tasks:
+                raise ValueError("Legacy plans must contain reasoning tasks.")
+            return self
 
-        if self.requires_multi_specialist != expected:
-            raise ValueError(
-                "requires_multi_specialist must match "
-                "the number of selected specialists"
-            )
-
+        assigned = {assignment.specialist: assignment.tasks for assignment in self.specialist_tasks}
+        if len(assigned) != len(self.specialist_tasks) or set(assigned) != set(self.selected_specialists):
+            raise ValueError("Match one task assignment to each selected specialist.")
+        self.reasoning_tasks = [
+            task for specialist in self.selected_specialists for task in assigned[specialist]
+        ]
         return self
 
+    def tasks_for(self, specialist: str) -> list[str]:
+        if self.specialist_tasks is None:
+            return self.reasoning_tasks
+        return next(assignment.tasks for assignment in self.specialist_tasks if assignment.specialist == specialist)
 
-class SpecialistOutput(BaseModel):
-    specialist: str
-    assessment: str
-    possible_conditions: list[str] = Field(default_factory=list)
-    supporting_findings: list[str] = Field(default_factory=list)
-    missing_information: list[str] = Field(default_factory=list)
+
+class RoutedPlannerOutput(PlannerOutput):
+    specialist_tasks: list[SpecialistTasks]
+
+
+class SpecialistOutput(AgentOutput):
+    specialist: Nonblank
+    assessment: Nonblank
+    possible_conditions: list[Nonblank] = Field(default_factory=list)
+    supporting_findings: list[Nonblank] = Field(default_factory=list)
+    missing_information: list[Nonblank] = Field(default_factory=list)
     risk_level: Literal["LOW", "MODERATE", "HIGH", "UNCERTAIN"]
-    rationale: str
-    limitations: list[str] = Field(default_factory=list)
+    rationale: Nonblank
+    limitations: list[Nonblank] = Field(default_factory=list)
+
+    _canonicalize = field_validator("specialist")(canonical_specialist)
+
+
+class EvidenceClaim(AgentOutput):
+    statement: Nonblank
+    evidence_ids: list[Nonblank] = Field(min_length=1)
+
+
+class EvidenceSpecialistOutput(SpecialistOutput):
+    evidence_supported_conditions: list[EvidenceClaim] = Field(default_factory=list)
+    evidence_supported_findings: list[EvidenceClaim] = Field(default_factory=list)
+
+    def cited_evidence_ids(self) -> set[str]:
+        claims = self.evidence_supported_conditions + self.evidence_supported_findings
+        return {identifier for claim in claims for identifier in claim.evidence_ids}

@@ -1,0 +1,101 @@
+{
+  "version": "medagentx-development-v1",
+  "rights": "Original MedAgentX factual summary of cited NIH material; no source images or article text reproduced",
+  "accessed_on": "2026-12-10",
+  "documents": [
+    {
+      "id": "nhlbi-asthma-symptoms",
+      "title": "Asthma — Symptoms",
+      "publisher": "National Heart, Lung, and Blood Institute",
+      "url": "https://www.nhlbi.nih.gov/health/asthma/symptoms",
+      "specialties": ["Pulmonology", "GeneralMedicine"],
+      "sections": {
+        "Symptom patterns": "Asthma can produce wheeze, cough, breathlessness and a feeling of chest tightness. The pattern can fluctuate over time, including at night, and symptoms may be associated with exercise, cold air, allergens or respiratory infections.",
+        "Assessment context": "A history of symptom timing and triggers helps characterize respiratory complaints. A symptom cluster alone cannot establish the cause of cough or shortness of breath."
+      }
+    },
+    {
+      "id": "nhlbi-asthma-diagnosis",
+      "title": "Asthma — Diagnosis",
+      "publisher": "National Heart, Lung, and Blood Institute",
+      "url": "https://www.nhlbi.nih.gov/health/asthma/diagnosis",
+      "specialties": ["Pulmonology"],
+      "sections": {
+        "Diagnostic information": "An asthma assessment considers the symptom history, physical examination and lung function. Spirometry and response to a bronchodilator can provide objective information about airflow. The clinician may also investigate other causes of respiratory symptoms."
+      }
+    },
+    {
+      "id": "nhlbi-heart-attack-symptoms",
+      "title": "Heart Attack — Symptoms",
+      "publisher": "National Heart, Lung, and Blood Institute",
+      "url": "https://www.nhlbi.nih.gov/health/heart-attack/symptoms",
+      "specialties": ["Cardiology", "Pulmonology", "GeneralMedicine"],
+      "sections": {
+        "Symptom presentation": "Myocardial infarction may involve pressure or other discomfort in the chest. Discomfort can extend into an arm, the back, jaw or upper abdomen. Shortness of breath, nausea, sweating or light-headedness may accompany the presentation.",
+        "Variation in presentation": "Symptom intensity and speed of onset vary. Some people have few or atypical symptoms. A clinical assessment is needed to distinguish a heart attack from other causes of chest symptoms."
+      }
+    },
+    {
+      "id": "nhlbi-coronary-symptoms",
+      "title": "Coronary Heart Disease — Symptoms",
+      "publisher": "National Heart, Lung, and Blood Institute",
+      "url": "https://www.nhlbi.nih.gov/health/coronary-heart-disease/symptoms",
+      "specialties": ["Cardiology", "GeneralMedicine"],
+      "sections": {
+        "Angina and related symptoms": "Coronary heart disease can present with chest discomfort or breathlessness. The context, including activity, rest and change over time, helps distinguish symptom patterns. The disease can also be silent, so the absence of a typical pattern does not rule it out."
+      }
+    },
+    {
+      "id": "ninds-tia",
+      "title": "Transient Ischemic Attack (TIA)",
+      "publisher": "National Institute of Neurological Disorders and Stroke",
+      "url": "https://www.ninds.nih.gov/health-information/disorders/transient-ischemic-attack-tia",
+      "specialties": ["Neurology", "GeneralMedicine"],
+      "sections": {
+        "Transient neurological symptoms": "Temporary loss of brain blood flow can cause sudden one-sided numbness or weakness, difficulty with speech or vision, or dizziness and trouble walking. Resolution of symptoms does not rule out an important vascular event.",
+        "Clinical uncertainty": "Transient neurological symptoms can occur in several disorders. The timing and evolution of deficits, risk factors, examination and appropriate investigations inform differential assessment."
+      }
+    },
+    {
+      "id": "ninds-stroke-signs",
+      "title": "Stroke — Signs and Symptoms",
+      "publisher": "National Institute of Neurological Disorders and Stroke",
+      "url": "https://www.ninds.nih.gov/health-information/stroke/signs-and-symptoms",
+      "specialties": ["Neurology"],
+      "sections": {
+        "Focal signs and onset": "Stroke warning signs include new unilateral weakness or altered sensation, changes in speech or vision, and sudden difficulty with balance or walking. The time when symptoms began or when the person was last known to be well is important context."
+      }
+    },
+    {
+      "id": "niddk-gerd-symptoms",
+      "title": "Symptoms & Causes of GER & GERD",
+      "publisher": "National Institute of Diabetes and Digestive and Kidney Diseases",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/acid-reflux-ger-gerd-adults/symptoms-causes",
+      "specialties": ["Gastroenterology", "GeneralMedicine"],
+      "sections": {
+        "Reflux symptom patterns": "Reflux can cause a burning sensation behind the breastbone or a return of stomach contents into the throat. Other symptoms can include nausea, trouble swallowing and cough. Chest discomfort has other potential causes, so symptoms alone do not establish reflux."
+      }
+    },
+    {
+      "id": "niddk-gallstone-symptoms",
+      "title": "Symptoms & Causes of Gallstones",
+      "publisher": "National Institute of Diabetes and Digestive and Kidney Diseases",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/gallstones/symptoms-causes",
+      "specialties": ["Gastroenterology", "GeneralMedicine"],
+      "sections": {
+        "Upper abdominal symptoms": "A gallstone blocking bile flow can cause pain in the upper right abdomen. Episodes may occur after a heavy meal. The location, duration and associated symptoms help distinguish possible causes, as some other digestive disorders produce similar symptoms.",
+        "Associated findings": "Nausea or vomiting may accompany gallbladder symptoms. Fever, jaundice or persistent pain raise concern for a complication. Gallstones without obstruction may produce no symptoms."
+      }
+    },
+    {
+      "id": "niddk-hypoglycemia",
+      "title": "Low Blood Glucose (Hypoglycemia)",
+      "publisher": "National Institute of Diabetes and Digestive and Kidney Diseases",
+      "url": "https://www.niddk.nih.gov/health-information/diabetes/overview/preventing-problems/low-blood-glucose-hypoglycemia",
+      "specialties": ["GeneralMedicine"],
+      "sections": {
+        "Symptoms and diabetes context": "Low glucose can cause shakiness, dizziness, weakness, sweating or confusion. In a person with diabetes, medication history and a measured glucose level provide context for these symptoms. Symptoms alone do not identify the cause."
+      }
+    }
+  ]
+}
