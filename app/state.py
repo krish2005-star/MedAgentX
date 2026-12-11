@@ -1,9 +1,11 @@
 from datetime import datetime, timezone
 from time import monotonic, sleep
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 from uuid import UUID, uuid4
 
 from .config import ConfigurationError, Settings, load_settings
+from .consensus.schemas import ConsensusConfig, ConsensusOutput
+from .critic.schemas import CriticConfig, CriticOutput
 from .gemini import GeminiTransport, Invoker, ModelCalls, sdk_versions
 from .kg.context import GraphConfig, GraphSession
 from .rag.context import RetrievalConfig, RetrievalSession
@@ -16,6 +18,8 @@ class PlannerState(TypedDict):
     specialist_outputs: dict[str, SpecialistOutput]
     errors: list[str]
     metadata: dict
+    consensus_output: NotRequired[ConsensusOutput]
+    critic_output: NotRequired[CriticOutput]
 
 
 def initial_state(patient_case: str) -> PlannerState:
@@ -40,6 +44,9 @@ class RunContext:
         execution_id: UUID | None = None,
         retrieval: RetrievalConfig | None = None,
         knowledge_graph: GraphConfig | None = None,
+        consensus: ConsensusConfig | None = None,
+        case_id: str | None = None,
+        critic: CriticConfig | None = None,
     ):
         if execution_id is not None and not isinstance(execution_id, UUID):
             raise ValueError("The study execution ID must be a UUID.")
@@ -56,6 +63,11 @@ class RunContext:
         self.stages = {}
         self.retrieval = RetrievalSession(retrieval) if retrieval is not None else None
         self.knowledge_graph = GraphSession(knowledge_graph) if knowledge_graph is not None else None
+        self.consensus_config = consensus if consensus is not None else ConsensusConfig()
+        self.case_id = case_id
+        self.consensus_metadata = None
+        self.critic_config = critic if critic is not None else CriticConfig()
+        self.critic_metadata = None
 
     def prepare(self) -> ModelCalls:
         if self.calls is not None:
@@ -126,6 +138,10 @@ class RunContext:
         }
         if self.retrieval is not None:
             result["retrieval"] = self.retrieval.metadata()
+        if self.consensus_metadata is not None:
+            result["consensus"] = self.consensus_metadata
+        if self.critic_metadata is not None:
+            result["critic"] = self.critic_metadata
         if self.knowledge_graph is not None:
             result["knowledge_graph"] = self.knowledge_graph.metadata()
             result["evidence_availability"] = {}

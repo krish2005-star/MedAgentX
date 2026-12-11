@@ -8,12 +8,19 @@ from langgraph.graph import END, START, StateGraph
 from langsmith import tracing_context
 
 from .config import Settings
+from .consensus.schemas import MODES as CONSENSUS_MODES
+from .consensus.schemas import ConsensusConfig
+from .consensus.workflow import consensus_agent
+from .critic.schemas import MODES as CRITIC_MODES
+from .critic.schemas import CriticConfig
+from .critic.workflow import critic_agent
 from .gemini import ERROR_MESSAGES, Invoker
 from .kg.context import GraphConfig
 from .planner import planner_agent
 from .rag.context import RetrievalConfig
 from .rag.corpus import DEFAULT_CORPUS
 from .rag.index import MODES, IndexConfig
+from .registry import SPECIALIST_REGISTRY
 from .schemas import EvidenceSpecialistOutput
 from .specialists.cardiology import cardiology_agent
 from .specialists.gastroenterology import gastroenterology_agent
@@ -25,7 +32,7 @@ from .state import PlannerState, RunContext, initial_state
 builder = StateGraph(PlannerState, context_schema=RunContext)
 nodes = (
     planner_agent, pulmonology_agent, cardiology_agent, neurology_agent,
-    gastroenterology_agent, general_medicine_agent,
+    gastroenterology_agent, general_medicine_agent, consensus_agent, critic_agent,
 )
 previous = START
 for node in nodes:
@@ -44,8 +51,11 @@ def run_planner(
     execution_id: UUID | None = None,
     retrieval: RetrievalConfig | None = None,
     knowledge_graph: GraphConfig | None = None,
+    consensus: ConsensusConfig | None = None,
+    case_id: str | None = None,
+    critic: CriticConfig | None = None,
 ) -> PlannerState:
-    run = RunContext(settings, invoker, execution_id, retrieval, knowledge_graph)
+    run = RunContext(settings, invoker, execution_id, retrieval, knowledge_graph, consensus, case_id, critic)
     try:
         with tracing_context(enabled=False):
             result = graph.invoke(initial_state(patient_case), context=run)
@@ -57,7 +67,9 @@ def run_planner(
     if plan is not None and outputs:
         status = "complete" if set(plan.selected_specialists) == outputs.keys() else "partial"
     deadline_message = ERROR_MESSAGES["deadline"]
-    if any(stage["reason"] == "deadline" for stage in run.stages.values()) and not any(
+    upstream_deadline = any(stage["reason"] == "deadline" for name, stage in run.stages.items()
+                            if name == "planner" or name in SPECIALIST_REGISTRY)
+    if upstream_deadline and not any(
         error.endswith(deadline_message) for error in result["errors"]
     ):
         result["errors"].append(deadline_message)
@@ -71,15 +83,22 @@ def load_sample_cases() -> list[dict]:
         return json.load(file)
 
 
-def main(retrieval: RetrievalConfig | None = None, knowledge_graph: GraphConfig | None = None) -> int:
+def main(retrieval: RetrievalConfig | None = None, knowledge_graph: GraphConfig | None = None,
+         consensus: ConsensusConfig | None = None, critic: CriticConfig | None = None) -> int:
     enabled = {}
     if retrieval is not None:
         enabled["retrieval"] = retrieval
     if knowledge_graph is not None:
         enabled["knowledge_graph"] = knowledge_graph
+    if consensus is not None and consensus.mode != "disabled":
+        enabled["consensus"] = consensus
+    if critic is not None and critic.mode != "disabled":
+        enabled["critic"] = critic
     failed = False
     for case in load_sample_cases():
         print(f"\nTEST CASE: {case['id']} ({case['type']})")
+        if "consensus" in enabled or "critic" in enabled:
+            enabled["case_id"] = case["id"]
         result = run_planner(case["patient_case"], **enabled)
         plan = result["planner_output"]
         if plan is not None:
@@ -116,6 +135,14 @@ def main(retrieval: RetrievalConfig | None = None, knowledge_graph: GraphConfig 
                             print(f"{source['evidence_id']} {source['source_node']['name']} → "
                                   f"{source['target_node']['name']} ({source['display_relation']})")
 
+        synthesis = result.get("consensus_output")
+        if synthesis is not None:
+            print("\n--- Specialist synthesis ---")
+            print(synthesis.model_dump_json(indent=2))
+        review = result.get("critic_output")
+        if review is not None:
+            print("\n--- Critic verification ---")
+            print(review.model_dump_json(indent=2))
         status = result["metadata"]["status"]
         print(f"Workflow status: {status}")
         if status != "complete":
@@ -142,6 +169,23 @@ if __name__ == "__main__":
     parser.add_argument("--graph-context-bytes", type=int, default=GraphConfig.context_bytes)
     parser.add_argument("--graph-depth", type=int, default=GraphConfig.max_depth)
     parser.add_argument("--graph-timeout", type=float, default=GraphConfig.timeout_seconds)
+    parser.add_argument("--consensus", choices=CONSENSUS_MODES, default="disabled")
+    parser.add_argument("--debate-rounds", type=int, default=ConsensusConfig.max_rounds)
+    parser.add_argument("--debate-participants", type=int, default=ConsensusConfig.max_participants)
+    parser.add_argument("--debate-requests", type=int, default=ConsensusConfig.max_debate_requests)
+    parser.add_argument("--synthesis-attempts", type=int, default=ConsensusConfig.synthesis_attempts)
+    parser.add_argument("--consensus-context-bytes", type=int, default=ConsensusConfig.context_bytes)
+    parser.add_argument("--consensus-timeout", type=float, default=ConsensusConfig.timeout_seconds)
+    parser.add_argument("--critic", choices=CRITIC_MODES, default="disabled")
+    parser.add_argument("--critic-retrieve-extra", action="store_true")
+    parser.add_argument("--critic-max-claims", type=int, default=CriticConfig.max_claims)
+    parser.add_argument("--critic-max-questions", type=int, default=CriticConfig.max_questions)
+    parser.add_argument("--critic-max-retrievals", type=int, default=CriticConfig.max_retrieval_operations)
+    parser.add_argument("--critic-max-attempts", type=int, default=CriticConfig.max_provider_attempts)
+    parser.add_argument("--critic-stage-attempts", type=int, default=CriticConfig.attempts_per_stage)
+    parser.add_argument("--critic-max-iterations", type=int, default=CriticConfig.max_iterations)
+    parser.add_argument("--critic-context-bytes", type=int, default=CriticConfig.context_bytes)
+    parser.add_argument("--critic-timeout", type=float, default=CriticConfig.timeout_seconds)
     arguments = parser.parse_args()
     config = None
     if arguments.rag:
@@ -161,4 +205,23 @@ if __name__ == "__main__":
                                        max_depth=arguments.graph_depth, timeout_seconds=arguments.graph_timeout)
         except ValueError as exc:
             parser.error(str(exc))
-    raise SystemExit(main(config, graph_config))
+    try:
+        consensus_config = ConsensusConfig(
+            mode=arguments.consensus, max_rounds=arguments.debate_rounds, max_participants=arguments.debate_participants,
+            max_debate_requests=arguments.debate_requests, synthesis_attempts=arguments.synthesis_attempts,
+            context_bytes=arguments.consensus_context_bytes, timeout_seconds=arguments.consensus_timeout,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+    try:
+        critic_config = CriticConfig(
+            mode=arguments.critic, retrieve_extra=arguments.critic_retrieve_extra,
+            max_claims=arguments.critic_max_claims, max_questions=arguments.critic_max_questions,
+            max_retrieval_operations=arguments.critic_max_retrievals,
+            max_provider_attempts=arguments.critic_max_attempts, attempts_per_stage=arguments.critic_stage_attempts,
+            max_iterations=arguments.critic_max_iterations, context_bytes=arguments.critic_context_bytes,
+            timeout_seconds=arguments.critic_timeout,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+    raise SystemExit(main(config, graph_config, consensus_config, critic_config))

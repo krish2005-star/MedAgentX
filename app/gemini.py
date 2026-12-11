@@ -311,7 +311,14 @@ class ModelCalls:
         template: str,
         schema: type[Output],
         check: Callable[[Output], None] | None = None,
+        *,
+        attempt_limit: int | None = None,
+        deadline: float | None = None,
     ) -> tuple[Output | None, str | None]:
+        deadline = self.deadline if deadline is None else min(self.deadline, deadline)
+        max_attempts = self.settings.max_attempts if attempt_limit is None else min(
+            self.settings.max_attempts, attempt_limit,
+        )
         model = self.settings.model_for(stage)
         if self.authentication_failed:
             self.skip(stage, "authentication")
@@ -319,7 +326,7 @@ class ModelCalls:
         if model in self.blocked_models:
             self.skip(stage, "quota_exhausted")
             return None, None
-        if self.deadline <= self.clock():
+        if deadline <= self.clock():
             self.skip(stage, "deadline")
             return None, None
 
@@ -344,8 +351,8 @@ class ModelCalls:
         self.stages[stage] = record
         output = None
         reason = "deadline"
-        for index in range(self.settings.max_attempts):
-            remaining = self.deadline - self.clock()
+        for index in range(max_attempts):
+            remaining = deadline - self.clock()
             if remaining <= 0:
                 break
             # The integration truncates timeout to integer milliseconds.
@@ -363,11 +370,11 @@ class ModelCalls:
                 self.authentication_failed = True
             elif reason == "quota_exhausted":
                 self.blocked_models.add(model)
-            if not failure.retryable or index + 1 == self.settings.max_attempts:
+            if not failure.retryable or index + 1 == max_attempts:
                 break
             delay = max(failure.retry_after, self.jitter(0.5, 1.0) * 2 ** index)
             delay = min(delay, MAX_BACKOFF_SECONDS)
-            if self.clock() + delay >= self.deadline:
+            if self.clock() + delay >= deadline:
                 reason = "deadline"
                 break
             attempt["backoff_seconds"] = delay
