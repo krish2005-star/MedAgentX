@@ -5,3 +5,10 @@
 @media print{.sidebar,.top,.workspace-switch,.run,.tabs,.toolbar,.no-print{display:none!important}.shell{display:block}.content{padding:0}.card{break-inside:avoid}}
 
 .research-results-table{min-width:39rem}
+
+.patient-report dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; }
+.patient-report dt { font-weight:700; }
+.patient-report dd { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.patient-report details { padding:12px 0; border-top:1px solid #d6e2e9; }
+.patient-report summary { cursor:pointer; font-weight:700; color:#134c50; }
+.patient-report p { overflow-wrap:anywhere; }

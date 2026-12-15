@@ -21,6 +21,7 @@ ENV_PREFIX = "MEDAGENTX_API_"
 
 class ApiSettings(Contract):
     enable_live: bool = False
+    enable_patient_demo: bool = False
     text_corpus_path: Path = DEFAULT_CORPUS
     graph_artifact_path: Path | None = None
     cors_origins: tuple[str, ...] = ("http://localhost:5173", "http://127.0.0.1:5173")

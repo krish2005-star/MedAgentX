@@ -55,6 +55,15 @@ export const api={
     if (!Array.isArray(data)) throw new Error('Invalid sample list.')
     return data.map(row=>decode('SampleCase',row))
   },
+  patientSafety:async(data:Models['PatientIntake']):Promise<{urgent_warning:string|null}> =>
+    (await request('/api/v1/patient-assessments/safety',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json(),
+  submitOfflinePatient:async(data:Models['PatientIntake'],replay:boolean)=>decode('RunStatus',await
+    (await request('/api/v1/patient-assessments/offline'+(replay?'?replay=true':''),
+      {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json()),
+  submitPatient:async(data:Models['PatientIntake'])=>decode('RunStatus',await
+    (await request('/api/v1/patient-assessments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json()),
+  patientReport:(id:string,signal?:AbortSignal)=>get(path(id)+'/patient-report','PatientReport',signal),
+  patientPDF:async(id:string)=>(await request(path(id)+'/patient-report/pdf')).blob(),
   submit:async(data:Models['RunRequest'])=>decode('RunStatus',parse(await (await request(runs,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).text())),
   status:(id:string,signal?:AbortSignal)=>get(path(id),'RunStatus',signal),
   report:(id:string,signal?:AbortSignal)=>get(path(id)+'/report','ClinicalReport',signal),

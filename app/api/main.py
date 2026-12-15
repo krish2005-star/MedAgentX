@@ -18,6 +18,8 @@ from starlette.middleware.cors import CORSMiddleware
 
 from app.main import run_planner
 from app.report.render import render_markdown
+from app.report.patient import PatientIntake, PatientReport, safety_warning
+from app.report.pdf import render_patient_pdf
 from app.report.schemas import ClinicalReport
 
 from .archive import Archive, ArchivedAssessment
@@ -176,6 +178,41 @@ def create_app(settings: ApiSettings | None = None, *, runner=run_planner) -> Fa
         request.state.run_id = str(status.run_id)
         response.headers["Location"] = f"{RUNS}/{status.run_id}"
         return status
+
+    @app.post(API_PREFIX + "/patient-assessments/safety", tags=["Patient"])
+    async def patient_safety(body: PatientIntake) -> dict[str, str | None]:
+        return {"urgent_warning": safety_warning(body.case_text(), body.warning_signs)}
+
+    @app.post(API_PREFIX + "/patient-assessments", status_code=202, tags=["Patient"],
+              responses=_errors(403, 413, 422, 429, 503))
+    async def submit_patient_case(request: Request, response: Response, body: PatientIntake) -> RunStatus:
+        submission = app.state.workflow.prepare_patient(body)
+        status = app.state.manager.submit(submission, request.state.request_id)
+        request.state.run_id = str(status.run_id)
+        response.headers["Location"] = f"{RUNS}/{status.run_id}"
+        return status
+
+    @app.post(API_PREFIX + "/patient-assessments/offline", status_code=202, tags=["Patient"],
+              responses=_errors(413, 422, 429, 503))
+    async def submit_offline_patient(request: Request, response: Response, body: PatientIntake,
+                                     replay: bool = False) -> RunStatus:
+        submission = app.state.workflow.prepare_offline_patient(body, replay)
+        status = app.state.manager.submit(submission, request.state.request_id)
+        request.state.run_id = str(status.run_id)
+        response.headers["Location"] = f"{RUNS}/{status.run_id}"
+        return status
+
+    @app.get(RUNS + "/{run_id}/patient-report", tags=["Patient"], responses=_errors(404, 409, 422))
+    async def get_patient_report(run_id: UUID) -> PatientReport:
+        return app.state.manager.patient_report(run_id)
+
+    @app.get(RUNS + "/{run_id}/patient-report/pdf", tags=["Patient"], response_class=Response,
+             responses={**_errors(404, 409, 422), 200: {"content": {"application/pdf": {}}}})
+    async def get_patient_pdf(run_id: UUID):
+        report = app.state.manager.patient_report(run_id)
+        content = await asyncio.to_thread(render_patient_pdf, report)
+        return Response(content, media_type="application/pdf",
+                        headers={"Content-Disposition": "attachment; filename=medagentx-medical-assessment.pdf"})
 
     @app.get(RUNS + "/{run_id}", tags=["Runs"], responses=_errors(404, 422))
     async def run_status(run_id: UUID, request: Request) -> RunStatus:

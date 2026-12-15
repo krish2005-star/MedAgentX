@@ -9,6 +9,7 @@ from typing import Callable
 from uuid import UUID, uuid4
 
 from app.report.schemas import ClinicalReport
+from app.report.patient import PatientIntake, patient_report
 
 from .errors import ApiProblem, record_event, unknown_run
 from .schemas import Capacity, Limits, RunStatus
@@ -21,6 +22,9 @@ class _Record:
     request_id: UUID
     submitted: float
     report: ClinicalReport | None = field(default=None, repr=False)
+    intake: PatientIntake | None = field(default=None, repr=False)
+    patient_notice: str | None = None
+    patient_context: tuple[list[str], dict[str, str]] | None = field(default=None, repr=False)
 
 
 class ExecutionManager:
@@ -70,7 +74,7 @@ class ExecutionManager:
                 run_id=run_id, execution_mode=submission.mode, configuration=submission.options, state="queued",
                 submitted_at=datetime.now(timezone.utc), estimated_max_model_attempts=submission.estimated_attempts,
             )
-            self._records[run_id] = _Record(status, request_id, self.clock())
+            self._records[run_id] = _Record(status, request_id, self.clock(), intake=submission.intake)
             self._pending[run_id] = submission
             record_event("run_queued", run_id=str(run_id), request_id=str(request_id), mode=submission.mode,
                          **self._capacity().model_dump())
@@ -95,6 +99,14 @@ class ExecutionManager:
             if record.status.state == "failed":
                 raise ApiProblem(409, "run_failed", "Execution failed before a validated report was available.")
             raise ApiProblem(409, "report_pending", "The report is still pending.", retry_after=1)
+
+    def patient_report(self, run_id: UUID):
+        with self._condition:
+            record = self._lookup(run_id)
+            if record.intake is None:
+                raise unknown_run()
+            return patient_report(self.report(run_id), record.intake, record.status.submitted_at,
+                                  notice=record.patient_notice, local_context=record.patient_context)
 
     def delete(self, run_id: UUID):
         with self._condition:
@@ -164,6 +176,9 @@ class ExecutionManager:
                 "report_status": report.status if report else None, "workflow": summary, "error_code": error_code,
             })
             record.report = report
+            if outcome:
+                record.patient_notice = outcome.patient_notice
+                record.patient_context = outcome.patient_context
             self._running -= 1
             self._finished[run_id] = now + self.limits.retention_seconds
             self._prune()

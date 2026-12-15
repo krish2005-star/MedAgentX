@@ -93,7 +93,9 @@ def test_lifespan_discovery_and_openapi_without_provider(monkeypatch):
         assert {row["id"] for row in samples.json()} == SYNTHETIC_ROUTES.keys()
         assert all(row["synthetic"] for row in samples.json())
         spec = client.get("/openapi.json").json()
-        assert len(spec["paths"]) == 12
+        assert len(spec["paths"]) == 17
+        assert "/api/v1/patient-assessments" in spec["paths"]
+        assert "application/pdf" in spec["paths"][RUNS + "/{run_id}/patient-report/pdf"]["get"]["responses"]["200"]["content"]
         assert "ClinicalReport" in spec["components"]["schemas"]
         assert "ApiError" in spec["components"]["schemas"] and "RunStatus" in spec["components"]["schemas"]
         post = spec["paths"][RUNS]["post"]

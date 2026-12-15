@@ -26,6 +26,18 @@ def planner_agent(state: PlannerState, runtime: Runtime[RunContext] | None = Non
             else:
                 prompt = PLANNER_PROMPT.format(patient_case=case)
                 output, reason = calls.invoke("planner", prompt, PLANNER_PROMPT, RoutedPlannerOutput)
+                if output is not None and run.require_cardiology and "Cardiology" not in output.selected_specialists:
+                    amended = output.model_dump()
+                    amended["selected_specialists"].append("Cardiology")
+                    amended["specialist_tasks"].append({
+                        "specialist": "Cardiology",
+                        "tasks": ["Assess reported chest and breathing symptoms for cardiac concerns, "
+                                  "and identify missing information and urgent warning signs."],
+                    })
+                    amended["requires_multi_specialist"] = True
+                    amended["complexity"] = "MEDIUM" if len(amended["selected_specialists"]) == 2 else "HIGH"
+                    amended["routing_rationale"] += " Cardiology was added by the patient intake safety policy."
+                    output = RoutedPlannerOutput.model_validate(amended)
                 result["planner_output"] = output
                 if output is None and reason is None:
                     reason = calls.stages["planner"]["reason"]

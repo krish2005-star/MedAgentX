@@ -109,6 +109,7 @@ class ProfileCapability(WorkflowOptions):
 
 
 class Capabilities(Contract):
+    patient_demo_available: bool = False
     api_version: str = API_VERSION
     report_schema_version: str = REPORT_VERSION
     execution_modes: list[ExecutionMode]

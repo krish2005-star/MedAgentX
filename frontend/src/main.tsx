@@ -6,9 +6,10 @@ import {api, HttpError, terminal, type Models} from './api'
 import {Report} from './Report'
 import {History,type Saved} from './History'
 import {caseText,intakeFields,WorkflowTrace} from './Workspaces'
+import {PatientAssessment,PatientIntake} from './Patient'
 import './style.css'
 
-type Page='Dashboard'|'New Case'|'Analysis'|'System'|'History'|'Laboratory'|'Help'
+type Page='Patient'|'Dashboard'|'New Case'|'Analysis'|'System'|'History'|'Laboratory'|'Help'
 type Context={ready:Models['Readiness'];caps:Models['Capabilities'];samples:Models['SampleCase'][]}
 function App() {
   const [page,setPage]=useState<Page>('Dashboard')
@@ -16,6 +17,9 @@ function App() {
   const [context,setContext]=useState<Context>()
   const [run,setRun]=useState<Models['RunStatus']>()
   const [report,setReport]=useState<Models['ClinicalReport']>()
+  const [patientRunId,setPatientRunId]=useState<string>()
+  const [patientReport,setPatientReport]=useState<Models['PatientReport']>()
+  const [patientWarning,setPatientWarning]=useState<string|null>(null)
   const [error,setError]=useState('')
   const [sample,setSample]=useState('')
   const [fields,setFields]=useState<Record<string,string>>({})
@@ -81,8 +85,11 @@ function App() {
     if(!id||!reportReady)return
     const controller=new AbortController()
     void api.report(id,controller.signal).then(data=>{if(!controller.signal.aborted)setReport(data)}).catch(e=>{if(!controller.signal.aborted)setError((e as Error).message)})
+    if(id===patientRunId)void api.patientReport(id,controller.signal).then(data=>{
+      if(!controller.signal.aborted)setPatientReport(data)
+    }).catch(e=>{if(!controller.signal.aborted)setError((e as Error).message)})
     return ()=>controller.abort()
-  },[id,reportReady,pollVersion])
+  },[id,reportReady,pollVersion,patientRunId])
   useEffect(()=>{
     const submitted=run?.submitted_at
     if(!submitted||!activeRun){setElapsed(0);return}
@@ -90,7 +97,7 @@ function App() {
     tick();const interval=setInterval(tick,1000)
     return ()=>clearInterval(interval)
   },[activeRun,run?.submitted_at])
-  function clear(){setRun(undefined);setExpiredRunId(undefined);setReport(undefined);setFields({});setUnknown([]);setStep(0);setSavedView(undefined);setError('');setPage('Dashboard')}
+  function clear(){setPatientRunId(undefined);setPatientReport(undefined);setPatientWarning(null);setRun(undefined);setExpiredRunId(undefined);setReport(undefined);setFields({});setUnknown([]);setStep(0);setSavedView(undefined);setError('');setPage('Dashboard')}
   const caps=context?.caps
   const selected=context?.samples.find(item=>item.id===sample)
   const profiles=caps?.profiles.filter(item=>item.execution_modes.includes(mode??'mock'))??[]
@@ -106,6 +113,20 @@ function App() {
       const receipt=await api.submit({execution_mode:mode,...configuration,...(mode==='mock'?{sample_case_id:sample}:{patient_case:text})})
       setReport(undefined);setExpiredRunId(undefined);setSavedView(undefined);setAnalysisView('report');setRun(receipt);setPage('Analysis')
     }catch(e){setError((e as Error).message)}finally{lock.current=false;setBusy(false)}
+  }
+  function startPatient(receipt:Models['RunStatus'], warning:string|null){
+    setPatientWarning(warning);setPatientReport(undefined);setPatientRunId(receipt.run_id)
+    setReport(undefined);setExpiredRunId(undefined);setSavedView(undefined);setAnalysisView('report')
+    setRun(receipt);setPage('Analysis')
+  }
+  async function downloadPatientPDF(){
+    if(!id)return
+    try {
+      const url=URL.createObjectURL(await api.patientPDF(id))
+      const anchor=document.createElement('a')
+      anchor.href=url;anchor.download='medagentx-medical-assessment.pdf';anchor.click()
+      window.setTimeout(()=>URL.revokeObjectURL(url),1000)
+    }catch(e){setError((e as Error).message)}
   }
   async function remove(){
     if(!id||lock.current)return
@@ -139,12 +160,13 @@ function App() {
     <button aria-pressed={workspace==='research'} onClick={()=>setWorkspace('research')}>Research Workspace</button>
   </div><p className="research-notice">Research decision support. Qualified clinical review is required before any clinical use.</p>{success&&<p role="status" className="notice">{success}</p>}{error&&<div className="danger" role="alert">{error}</div>}
     {page==='Dashboard'&&<>
-      <section className="hero"><div className="hero-icon"><Activity size={32}/></div><h1>{workspace==='clinical'?'Clinical overview':'Research dashboard'}</h1><p>{workspace==='clinical'?'Review a synthetic case, inspect reported concerns and open the evidence behind each assessment.':'Compare configurations, review agent decisions and trace evidence and verification.'}</p><div className="toolbar"><button className="primary" onClick={()=>navigate('New Case')}><Plus size={17}/> New case</button><button onClick={()=>{setMode('mock');navigate('New Case')}}>Select a demonstration case <ArrowRight size={16}/></button></div></section>
+      <section className="hero"><div className="hero-icon"><Activity size={32}/></div><h1>{workspace==='clinical'?'Clinical overview':'Research dashboard'}</h1><p>{workspace==='clinical'?'Review a synthetic case, inspect reported concerns and open the evidence behind each assessment.':'Compare configurations, review agent decisions and trace evidence and verification.'}</p><div className="toolbar">{workspace==='clinical'&&<button className="primary" onClick={()=>navigate('Patient')}><Plus size={17}/> Enter a new patient case</button>}<button className={workspace==='research'?'primary':undefined} onClick={()=>navigate('New Case')}>New case</button><button onClick={()=>{setMode('mock');navigate('New Case')}}>Select a demonstration case <ArrowRight size={16}/></button></div></section>
       <div className="cards metrics">{[['Mock execution',context?.ready.mock],['Live configuration',context?.ready.live],['Text corpus',context?.ready.artifacts.text],['PrimeKG excerpt',context?.ready.artifacts.graph]].map(([name,value])=><section className="card" key={name}><Database size={19}/><h3>{name}</h3><strong>{value??'Unavailable'}</strong></section>)}</div>
       <div className="dashboard-grid"><section className="card"><h2>Recent saved assessments</h2>{records.length?records.slice(0,3).map(item=><p key={item.run.run_id}><button className="link" onClick={()=>openSaved(item)}>{item.sample_case_id} · {item.run.configuration.profile??'custom'}</button></p>):<p>No saved assessments.</p>}<button onClick={()=>navigate('History')}>Open history</button></section><section className="card"><h2>Available workflow profiles</h2>{caps?.profiles.map(item=><p key={item.profile}><strong>{item.profile}</strong> · {item.retrieval} · {item.consensus} · {item.critic}</p>)}</section></div>
       <section className="card"><h2>Workflow</h2><ol className="pipeline">{['Plan','Retrieve','Assess','Synthesize','Verify','Report'].map(stage=><li key={stage}>{stage}</li>)}</ol></section>
       <section className="card"><h2>Specialist panel</h2><div className="cards">{caps?.specialists.map(role=><div key={role.id}><strong>{role.display_name}</strong><p className="muted">{role.description}</p></div>)??'Connect to discover specialists.'}</div></section>
     </>}
+    {page==='Patient'&&<PatientIntake available={caps?.patient_demo_available===true} active={activeRun} onSubmit={startPatient}/>}
     {page==='New Case'&&<><h1>New case</h1><p className="muted">Use synthetic or appropriately de-identified data. Keep identifiable patient information out of submissions.</p>
       <form className="card form" onSubmit={submit}>
         <ol className="assessment-steps">{['Case details','Workflow configuration','Review and submit'].map((label,index)=><li key={label} aria-current={step===index?'step':undefined}>{label}</li>)}</ol>
@@ -167,7 +189,14 @@ function App() {
       </form></>}
     {(page==='History'||page==='Laboratory')&&<><History records={records} research={page==='Laboratory'} onOpen={openSaved} onClone={clone} onDelete={id=>void deleteSaved(id)}/>{page==='Laboratory'&&<button className="primary" onClick={()=>{setMode('mock');navigate('New Case')}}>Configure a new experiment</button>}</>}
     {page==='Help'&&<><h1>Help, safety and limitations</h1><section className="card"><h2>Run a demonstration</h2><p>Choose a bundled case, select a workflow profile, review the submission and watch the backend job status.</p><h2>Interpret the report</h2><p>Reported concern, provisional hypotheses and verification artifacts require qualified review. Graph relationships are associations. Verification coverage measures processed claims.</p><h2>Privacy and retention</h2><p>Live execution requires server configuration. Save is restricted to bundled mock reports. Remove saved records separately from active run receipts. Downloaded files remain under your control.</p></section></>}
-    {page==='Analysis'&&<><h1>Analysis workspace</h1>{savedView?<Report key={savedView.run.run_id+workspace} report={savedView.report} run={savedView.run} initialView={workspace} archived/>:run?<><section className="card run"><div role="status"><strong>{expired?'Expired':run.state}</strong>{!expired&&<p>{run.execution_mode} · Workflow {run.workflow?.status??'pending'} · Report {run.report_status??'pending'}{activeRun&&` · ${elapsed}s elapsed`}</p>}{!expired&&run.error_code&&<p>{run.error_code}</p>}</div><div className="toolbar"><button onClick={()=>refresh(v=>v+1)}>Refresh status</button>{expired?<button onClick={clear}>Dismiss expired run</button>:<button disabled={busy||run.state==='running'} onClick={()=>void remove()}>Delete run</button>}</div>{activeRun&&<small>The backend may continue processing if you leave this page.</small>}</section>{!expired&&<><nav className="tabs" aria-label="Analysis views">{(['workflow','report','evidence'] as const).map(view=><button key={view} aria-pressed={analysisView===view} onClick={()=>setAnalysisView(view)}>{view==='workflow'?'Workflow trace':view==='report'?'Clinical report':'Evidence explorer'}</button>)}</nav>
+    {page==='Analysis'&&workspace==='clinical'&&!savedView&&run&&run.run_id===patientRunId&&<><h1>Patient assessment</h1>
+      {!patientReport&&patientWarning&&<p className="danger" role="alert">{patientWarning}</p>}
+      {expired?<p role="status">This assessment has expired.</p>:patientReport?<PatientAssessment report={patientReport} onPDF={()=>void downloadPatientPDF()}/>:
+        <p role="status">{run.state==='failed'?'The assessment could not be completed.':'Preparing the medical assessment…'}</p>}
+    </>}
+    {page==='Analysis'&&(report??savedView?.report)?.case.case_id==='case_003'&&run?.execution_mode!=='live'&&
+      <p className="notice" role="status">Case 003 contains chest and breathing symptoms. Its historical mock risk label and specialist selection are software fixtures. They cannot be used to assess urgency.</p>}
+    {page==='Analysis'&&(workspace==='research'||savedView||!run||run.run_id!==patientRunId)&&<><h1>Analysis workspace</h1>{workspace==='research'&&run?.run_id===patientRunId&&patientReport?.notice&&<p className="notice">{patientReport.notice} Step counts for this offline run represent local responses.</p>}{savedView?<Report key={savedView.run.run_id+workspace} report={savedView.report} run={savedView.run} initialView={workspace} archived/>:run?<><section className="card run"><div role="status"><strong>{expired?'Expired':run.state}</strong>{!expired&&<p>{run.execution_mode} · Workflow {run.workflow?.status??'pending'} · Report {run.report_status??'pending'}{activeRun&&` · ${elapsed}s elapsed`}</p>}{!expired&&run.error_code&&<p>{run.error_code}</p>}</div><div className="toolbar"><button onClick={()=>refresh(v=>v+1)}>Refresh status</button>{expired?<button onClick={clear}>Dismiss expired run</button>:<button disabled={busy||run.state==='running'} onClick={()=>void remove()}>Delete run</button>}</div>{activeRun&&<small>The backend may continue processing if you leave this page.</small>}</section>{!expired&&<><nav className="tabs" aria-label="Analysis views">{(['workflow','report','evidence'] as const).map(view=><button key={view} aria-pressed={analysisView===view} onClick={()=>setAnalysisView(view)}>{view==='workflow'?'Workflow trace':view==='report'?'Clinical report':'Evidence explorer'}</button>)}</nav>
     {analysisView==='workflow'?<WorkflowTrace run={run} report={report}/>:report?<>{run.execution_mode==='mock'&&report.validation_status==='passed'&&<button className="no-print" disabled={busy} onClick={()=>void save()}>Save synthetic assessment</button>}<Report key={report.report_id+workspace+analysisView} report={report} run={run} initialView={analysisView==='evidence'?'evidence':workspace}/></>:reportReady&&!error&&<p role="status">Loading report…</p>}</>}</>:<p>Submit a case to view its analysis.</p>}</>}
     {page==='System'&&<><h1>System information</h1><section className="card"><h2>API readiness</h2><p>API {caps?.api_version??'unavailable'} · Report schema {caps?.report_schema_version??'unavailable'}</p><p>Mock: {context?.ready.mock??'unavailable'} · Live configuration: {context?.ready.live??'unavailable'}</p><p>Case and report data are held in this browser session. Report downloads create local files.</p><button disabled={busy} onClick={clear}>Clear browser session</button></section></>}
   </div></main></div>

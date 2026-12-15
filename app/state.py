@@ -59,13 +59,16 @@ class RunContext:
         critic: CriticConfig | None = None,
         report: bool = False,
         strict_responses: bool = False,
+        guarded_provider: bool = False,
+        require_cardiology: bool = False,
     ):
         if execution_id is not None and not isinstance(execution_id, UUID):
             raise ValueError("The study execution ID must be a UUID.")
         self.settings = settings
         self.invoker = invoker
         self.strict_responses = strict_responses
-        self.mocked = invoker is not None
+        self.require_cardiology = require_cardiology
+        self.mocked = invoker is not None and not guarded_provider
         self.execution_id = execution_id
         self.run_id = uuid4()
         self.started_at = datetime.now(timezone.utc).isoformat()

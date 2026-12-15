@@ -6,3 +6,4 @@ starlette==1.10.0
 annotated-doc==0.0.7
 click==8.5.1
 opentelemetry-api==1.46.1
+reportlab==5.1.3

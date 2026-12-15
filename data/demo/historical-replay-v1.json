@@ -1,0 +1,147 @@
+{
+  "provenance": {
+    "archive": "planner_5specalists.md",
+    "archive_sha256": "c9e23ffd1d470747ae5ebbff5d77ab588a292694a33a02d857027691a42c5756",
+    "capture": "Historical CLI transcript, date label 12/10/2026. Successful response revision unavailable.",
+    "conversion": "Selected structured fields transcribed from the console capture. No new model response."
+  },
+  "cases": {
+    "case_001": {
+      "case_sha256": "9f3aff0d93fab859c99af0023308fee07e1207bed0268bf3b2f20b5bb1091ba8",
+      "planner": {
+        "case_summary": "A 45-year-old individual presents with a two-week history of persistent cough, wheezing, and shortness of breath.",
+        "complexity": "LOW",
+        "selected_specialists": [
+          "Pulmonology"
+        ],
+        "reasoning_tasks": [
+          "Evaluate the differential diagnosis for subacute cough, wheezing, and dyspnea.",
+          "Assess potential pulmonary triggers, airflow obstruction, or airway hyperresponsiveness."
+        ],
+        "routing_rationale": "The presentation is confined to cardinal lower respiratory tract symptoms without multi-organ or complex overlapping features, making it appropriately managed by a single Pulmonology specialist.",
+        "requires_multi_specialist": false
+      },
+      "specialists": {
+        "Pulmonology": {
+          "specialist": "Pulmonology",
+          "assessment": "The patient presents with a subacute (two-week) symptom complex of persistent cough, wheezing, and dyspnea, indicative of lower airway inflammation, obstruction, or airway hyperresponsiveness. Key diagnostic considerations include new-onset asthma, post-infectious bronchospasm, acute bronchitis, or initial manifestation of chronic airway disease.",
+          "risk_level": "MODERATE",
+          "possible_conditions": [
+            "New-onset or uncontrolled asthma",
+            "Post-infectious airway hyperresponsiveness",
+            "Acute bronchitis with reactive airways",
+            "Chronic obstructive pulmonary disease (COPD)",
+            "Hypersensitivity pneumonitis or occupational exposure",
+            "Atypical lower respiratory tract infection"
+          ],
+          "supporting_findings": [
+            "Two-week duration of subacute respiratory symptoms",
+            "Wheezing indicating intrathoracic airflow limitation",
+            "Dyspnea indicating functional respiratory impairment",
+            "Persistent cough indicating ongoing bronchial irritation"
+          ],
+          "missing_information": [
+            "Vital signs including respiratory rate and ambient oxygen saturation (SpO2)",
+            "Auscultation findings (e.g., focal vs. diffuse wheezing, crackles, prolonged expiratory phase)",
+            "Spirometry with pre- and post-bronchodilator assessment",
+            "Smoking, vaping, and secondhand smoke exposure history",
+            "Personal or family history of atopy, asthma, or allergies",
+            "Occupational, domestic, and environmental inhalant exposures",
+            "Infectious symptoms (e.g., fever, chills, purulent sputum production)",
+            "Current medications (e.g., ACE inhibitors, NSAIDs, beta-blockers)",
+            "Baseline chest imaging (chest radiograph)"
+          ],
+          "rationale": "The combination of subacute dyspnea and wheezing reflects active lower airway narrowing or bronchial hyperreactivity. Without objective vitals (specifically oxygen saturation) and pulmonary mechanics, there is moderate risk for progressive airway compromise, exacerbation, or decompensation if left unmanaged.",
+          "limitations": [
+            "No objective physiologic measurements (spirometry, pulse oximetry) are provided",
+            "No pulmonary auscultation or physical examination details are available",
+            "This evaluation serves solely as clinical decision support and does not replace a comprehensive direct clinical evaluation."
+          ]
+        }
+      }
+    },
+    "case_002": {
+      "case_sha256": "485c3df208fbb13d721c8aa7966dcb29a73b6103dadd8a4c05c89ed852ee2da7",
+      "planner": {
+        "case_summary": "A 62-year-old patient presents with chest discomfort, shortness of breath, dizziness, and intermittent numbness in the left arm.",
+        "complexity": "MEDIUM",
+        "selected_specialists": [
+          "Cardiology",
+          "Neurology"
+        ],
+        "reasoning_tasks": [
+          "Assess chest discomfort, dyspnea, and associated left arm symptoms for potential cardiovascular etiologies.",
+          "Evaluate dizziness and unilateral upper extremity numbness for potential central or peripheral neurologic causes.",
+          "Determine clinical overlap between potential cardiopulmonary insufficiency and neurological manifestations."
+        ],
+        "routing_rationale": "The presentation combines cardiopulmonary symptoms (chest discomfort, dyspnea) with neurological features (dizziness, left arm numbness), requiring cross-evaluation by Cardiology and Neurology to address overlapping potential etiologies.",
+        "requires_multi_specialist": true
+      },
+      "specialists": {
+        "Cardiology": {
+          "specialist": "Cardiology",
+          "assessment": "A 62-year-old presenting with chest discomfort, dyspnea, dizziness, and left arm numbness raises primary concern for acute coronary syndrome, ischemic heart disease, or hemodynamically significant arrhythmia requiring urgent diagnostic exclusion.",
+          "risk_level": "HIGH",
+          "possible_conditions": [
+            "Acute coronary syndrome (unstable angina or myocardial infarction)",
+            "Cardiac arrhythmia causing cerebral hypoperfusion",
+            "Acute aortic syndrome or aortic dissection",
+            "Structural or valvular heart disease with decompensation"
+          ],
+          "supporting_findings": [
+            "Age 62 years",
+            "Chest discomfort",
+            "Shortness of breath",
+            "Dizziness",
+            "Occasional numbness in the left arm"
+          ],
+          "missing_information": [
+            "Vital signs (blood pressure in both arms, heart rate, oxygen saturation)",
+            "12-lead electrocardiogram (ECG)",
+            "Cardiac biomarkers (serial troponin)",
+            "Onset, duration, severity, and character of chest discomfort",
+            "Cardiovascular risk factors, past medical history, and current medications",
+            "Cardiovascular physical examination findings"
+          ],
+          "rationale": "The combination of chest discomfort, shortness of breath, and left upper extremity symptoms in an older adult represents classic clinical features of acute myocardial ischemia or other urgent cardiopulmonary conditions that necessitate immediate evaluation.",
+          "limitations": [
+            "No objective diagnostic test results (ECG, troponins) are available.",
+            "Vital signs and physical examination findings are absent.",
+            "Temporal characteristics, triggers, and medical history are not provided."
+          ]
+        },
+        "Neurology": {
+          "specialist": "Neurology",
+          "assessment": "The patient presents with dizziness and intermittent left arm numbness alongside cardiopulmonary symptoms (chest discomfort, shortness of breath). While these arm and dizzy symptoms could represent primary neurological pathologies such as transient ischemic attack, stroke, or radiculopathy, the clinical picture strongly warrants immediate exclusion of an acute cardiopulmonary event (such as acute coronary syndrome or hemodynamic instability resulting in secondarycerebral hypoperfusion).",
+          "risk_level": "HIGH",
+          "possible_conditions": [
+            "Transient ischemic attack (TIA) or acute ischemic stroke",
+            "Cerebral hypoperfusion secondary to cardiovascular insufficiency or arrhythmia",
+            "Cervical radiculopathy (e.g., C6-C7)",
+            "Peripheral neuropathy or entrapment neuropathy",
+            "Vestibular disorder"
+          ],
+          "supporting_findings": [
+            "Age of 62 years",
+            "Presence of dizziness",
+            "Intermittent left arm numbness"
+          ],
+          "missing_information": [
+            "Characteristics of dizziness (vertigo vs. presyncope vs. disequilibrium)",
+            "Duration, onset, progression, and specific dermatomal distribution of numbness",
+            "Objective neurological examination findings (cranial nerves, strength, sensory, reflexes, coordination)",
+            "Vital signs, rhythm monitoring, and 12-lead ECG findings",
+            "Vascular risk factor history (hypertension, diabetes, dyslipidemia, smoking, prior stroke/TIA)",
+            "Neuroimaging (CT/MRI of the brain) and vascular imaging"
+          ],
+          "rationale": "Concurrent acute chest discomfort, dyspnea, dizziness, and unilateral arm symptoms represent an immediate clinical concern for either acute neurovascular compromise or life-threatening acute coronary syndrome with referred sensations and secondary cerebral hypoperfusion.",
+          "limitations": [
+            "Complete absence of objective vital signs and physical examination data",
+            "Lack of diagnostic testing (e.g., cardiac biomarkers, ECG, neuroimaging)",
+            "Unknown symptom onset, duration, and prior medical history"
+          ]
+        }
+      }
+    }
+  }
+}
