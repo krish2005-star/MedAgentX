@@ -1,7 +1,12 @@
 {
-  "protocol_version": "0.1-draft",
-  "document_date": "2026-12-08",
+  "protocol_version": "0.2-draft",
+  "document_date": "2026-12-13",
   "execution_enabled": false,
+  "retrieval_semantics": {
+    "none": {"document_ranking": null, "knowledge_graph": false},
+    "text": {"document_ranking": "bm25", "knowledge_graph": false},
+    "hybrid": {"document_ranking": "bm25_tfidf_lsa_rrf", "knowledge_graph": true}
+  },
   "development_baseline": "b48a3ba",
   "primary": {
     "track": "clinical_vignettes",

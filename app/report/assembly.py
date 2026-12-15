@@ -1,0 +1,352 @@
+"""Deterministic report assembly and validation against workflow sources."""
+
+from collections import Counter
+from copy import deepcopy
+import json
+
+from langchain_core.exceptions import OutputParserException
+from pydantic import ValidationError
+
+from app.consensus.aggregate import aggregate, stable_id
+from app.consensus.workflow import input_from_run
+from app.critic.claims import case_claims, extract_claims, structural_review
+from app.critic.schemas import SEMANTIC_KINDS, AnswerBatch, Comparison, CriticInput
+from app.critic.verification import scope_finding, validate_answers, validate_findings
+from app.critic.workflow import allowed_edits
+from app.registry import SPECIALIST_REGISTRY
+from app.schemas import EvidenceSpecialistOutput
+
+from .schemas import (CaseOverview, ClaimView, ClinicalReport, ConsensusView, Coverage, CriticView,
+                      EvidenceOrigin, EvidenceView, Execution, Participation, Reproducibility, Safety)
+
+
+class ReportIntegrityError(ValueError):
+    """Internal report invariant failure with a safe public error code."""
+
+
+def _require(condition, code):
+    if not condition:
+        raise ReportIntegrityError(code)
+
+
+def _registry(values, key, code):
+    registry = {key(item): item for item in values}
+    _require(len(registry) == len(values), code)
+    return registry
+
+
+def _fraction(numerator, denominator):
+    return numerator / denominator if denominator else None
+
+
+def _original_claims(case):
+    return case_claims(case.strip()) if isinstance(case, str) and case.strip() else []
+
+
+def _reproducibility(run, latency):
+    settings = run.settings.model_dump() if run.settings else {}
+    artifacts = {}
+    if run.retrieval is not None:
+        metadata = run.retrieval.metadata()
+        artifacts["text"] = {key: value for key, value in metadata.items() if key != "specialists"}
+    if run.knowledge_graph is not None:
+        artifacts["graph"] = {key: value for key, value in run.knowledge_graph.metadata().items()
+                              if key != "specialists"}
+    fingerprints = {
+        name: {
+            **{key: stage[key] for key in ("model_id", "generation", "prompt_sha256", "schema_sha256") if key in stage},
+            "observed_model_revisions": list(dict.fromkeys(attempt["model_revision"] for attempt in stage["attempts"]
+                                                          if attempt.get("model_revision"))),
+        }
+        for name, stage in run.stages.items() if "prompt_sha256" in stage
+    }
+    return Reproducibility(
+        upstream_run_id=str(run.run_id), upstream_mode="mocked" if run.mocked else "gemini",
+        model_settings=settings, enabled_modalities=list(artifacts), artifacts=json.loads(json.dumps(artifacts)),
+        fingerprints=fingerprints, report_latency_seconds=latency,
+    )
+
+
+def _execution(state, run, status):
+    planner = run.stages.get("planner", {})
+    synthesis = state.get("consensus_output")
+    review = state.get("critic_output")
+    codes = list(dict.fromkeys(stage["reason"] for stage in run.stages.values()
+                               if stage["status"] in ("failed", "skipped") and stage.get("reason")
+                               and stage["reason"] not in ("not_selected", "planner_failed")))
+    return Execution(
+        workflow_status=status, planner_status=planner.get("status", "not_run"),
+        planner_reason=planner.get("reason"), consensus_mode=run.consensus_config.mode,
+        consensus_status=synthesis.status if synthesis else "disabled" if run.consensus_config.mode == "disabled" else "unavailable",
+        critic_mode=run.critic_config.mode, critic_status=review.status if review else
+        "disabled" if run.critic_config.mode == "disabled" else "unavailable", failure_codes=codes,
+    )
+
+
+def _participants(state, run, *, include_assessments=True):
+    plan = state.get("planner_output")
+    selected = set(plan.selected_specialists) if plan else set()
+    if include_assessments:
+        _require(set(state["specialist_outputs"]) <= selected, "invalid_specialist_attribution")
+    participants = []
+    for role in SPECIALIST_REGISTRY:
+        stage = run.stages.get(role, {})
+        statuses = {
+            modality: source.stages.get(role, {}).get("status", "not_run") if source is not None else "disabled"
+            for modality, source in (("text", run.retrieval), ("graph", run.knowledge_graph))
+        }
+        assessment = state["specialist_outputs"].get(role) if include_assessments else None
+        if assessment is not None:
+            _require(assessment.specialist == role and stage.get("status") == "success", "invalid_specialist_attribution")
+        participants.append(Participation(
+            specialist=role, status=stage.get("status", "not_run"), reason=stage.get("reason"),
+            selected=role in selected, assigned_tasks=plan.tasks_for(role) if role in selected else [],
+            evidence_status=statuses,
+            original_assessment=EvidenceSpecialistOutput.model_validate(assessment.model_dump())
+            if assessment is not None else None,
+        ))
+    return participants
+
+
+def _base(state, run, status, started, *, safe_only=False):
+    plan = state.get("planner_output")
+    case = state.get("patient_case")
+    raw = case if isinstance(case, str) and case.strip() else None
+    excerpts = _original_claims(raw)
+    return {
+        "schema_version": "1.0", "report_id": stable_id("report", str(run.run_id), "1.0"),
+        "validation_status": "passed", "validation_errors": [], "content_sha256": None,
+        "case": CaseOverview(case_id=run.case_id, original_text=raw, planner_summary=plan.case_summary if plan else None,
+                             source_statement_ids=[claim.id for claim in excerpts]),
+        "execution": _execution(state, run, status), "planner": plan,
+        "specialists": _participants(state, run, include_assessments=not safe_only),
+        "consensus": None, "items": {}, "claims": {item.id: ClaimView(original=item) for item in excerpts},
+        "hypothesis_ids": [], "hypothesis_order": "deterministic", "issues": {}, "safety": Safety(),
+        "critic": CriticView(termination=None, verification_termination=None, structural_status="not_run",
+                             structural_findings=[], semantic_performed=False, partial=False,
+                             refinement_validation="not_run", refinement_iterations=0, original_consensus_ref=None),
+        "evidence": {}, "limitations": [
+            "Specialist hypotheses and reported risk signals require qualified clinical review.",
+            "Source attribution and model verification do not establish clinical correctness.",
+        ],
+        "reproducibility": _reproducibility(run, run.clock() - started),
+    }
+
+
+def _clinical_source(state, run):
+    upstream = input_from_run(state, run)
+    for entry in upstream.assessments:
+        if isinstance(entry.assessment, EvidenceSpecialistOutput):
+            _require(entry.assessment.cited_evidence_ids() <= set(entry.evidence_ids), "invalid_specialist_citation")
+    original = state.get("consensus_output")
+    if original is None or original.status == "skipped":
+        clinical = aggregate(upstream, "deterministic")
+        return clinical, None, CriticInput(upstream=upstream, consensus=clinical)
+    data = CriticInput(upstream=upstream, consensus=original)
+    structural, _ = structural_review(data)
+    _require(not any(issue.level == "invalid" for issue in structural), "invalid_consensus_provenance")
+    return original, original, data
+
+
+def _evidence(data, review, questions):
+    sources = {}
+    for reference in data.upstream.evidence:
+        sources[reference.evidence_id] = EvidenceView(
+            evidence_id=reference.evidence_id, modality=reference.modality, source=reference.source,
+            excerpt=reference.excerpt,
+            origins=[EvidenceOrigin(stage="specialist", specialist=role) for role in reference.specialists],
+        )
+    extra = _registry(review.verification_evidence if review else [], lambda item: item.evidence_id,
+                      "duplicate_verification_evidence")
+    claims = {item.id: item for item in review.claims} if review else {}
+    for identifier, ref in extra.items():
+        previous = sources.get(identifier)
+        if previous:
+            _require(previous.modality == ref.modality and previous.excerpt == ref.excerpt
+                     and previous.source == {key: value for key, value in ref.source.items() if key != "dataset"},
+                     "conflicting_evidence_provenance")
+        else:
+            sources[identifier] = EvidenceView(evidence_id=identifier, modality=ref.modality, source=ref.source,
+                                               excerpt=ref.excerpt, origins=[])
+        _require(all(key in questions and identifier in questions[key].evidence_ids for key in ref.question_ids),
+                 "invalid_verification_evidence_scope")
+    for question in questions.values():
+        claim = claims.get(question.claim_id)
+        _require(claim is not None, "invalid_verification_claim_reference")
+        for identifier in question.evidence_ids:
+            source = sources.get(identifier)
+            _require(source is not None, "invalid_report_evidence_reference")
+            new = identifier in extra and question.id in extra[identifier].question_ids
+            allowed_roles = set(claim.specialists) | {question.specialist} if identifier in claim.evidence_ids else {question.specialist}
+            _require(new or any(origin.stage == "specialist" and origin.specialist in allowed_roles
+                                for origin in source.origins), "invalid_report_evidence_scope")
+            source.origins.append(EvidenceOrigin(stage="verification", specialist=question.specialist,
+                                                 question_id=question.id, retrieved_for_verification=new))
+    return dict(sorted(sources.items()))
+
+
+def _reviews(review, claims, evidence, questions, case_ids, original):
+    if review is None or review.status == "skipped":
+        return {}, {}, Coverage()
+    _require(review.original_consensus_ref == stable_id("consensus", original.model_dump_json())
+             and review.case_id == original.case_id, "invalid_critic_consensus_reference")
+    _require(_registry(review.claims, lambda item: item.id, "duplicate_claim") == claims, "invalid_critic_claim_inventory")
+    selected = set(review.selected_claim_ids)
+    by_claim = _registry(questions.values(), lambda item: item.claim_id, "duplicate_question_claim")
+    _require(selected == by_claim.keys() and len(selected) == len(review.selected_claim_ids)
+             and all(key in claims and claims[key].kind in SEMANTIC_KINDS for key in selected),
+             "invalid_selected_claims")
+    findings = _registry(review.findings, lambda item: item.claim_id, "duplicate_semantic_verdict")
+    answered = {answer.question_id for answer in review.answers}
+    _require(findings.keys() <= selected and all(by_claim[key].id in answered for key in findings)
+             and set(review.unchecked_claim_ids) == claims.keys() - findings.keys(), "invalid_semantic_coverage")
+    if review.answers:
+        validate_answers(AnswerBatch(answers=review.answers), questions, case_ids)
+    if findings:
+        verdicts = Comparison.model_validate({"findings": [
+            item.model_dump(exclude={"evidence_scope"}) for item in findings.values()
+        ]})
+        validate_findings(verdicts, by_claim, claims, case_ids, evidence)
+        _require(all(scope_finding(item, evidence) == findings[item.claim_id] for item in verdicts.findings),
+                 "invalid_semantic_scope")
+    edits = {}
+    overlay = review.reviewed_consensus
+    if overlay is not None:
+        _require(review.refinement_validation == "accepted"
+                 and overlay.original_consensus_ref == review.original_consensus_ref
+                 and overlay.preservation == review.preservation, "invalid_refinement_provenance")
+        edits = _registry(overlay.edits, lambda item: item.operation.claim_id, "duplicate_refinement")
+        _require(edits.keys() <= findings.keys() and all(
+            edit.operation.action in allowed_edits(claims[key], findings[key]) for key, edit in edits.items()
+        ), "invalid_refinement_disposition")
+    else:
+        _require(review.refinement_validation != "accepted", "missing_refinement_overlay")
+    eligible = sum(item.kind in SEMANTIC_KINDS for item in claims.values())
+    reverified = sum(edit.reverification == "reverified" for edit in edits.values())
+    coverage = Coverage(
+        total=len(claims), eligible=eligible, selected=len(selected), checked=len(findings),
+        unchecked=len(claims) - len(findings), selection_fraction_of_eligible=_fraction(len(selected), eligible),
+        checked_fraction_of_eligible=_fraction(len(findings), eligible),
+        checked_fraction_of_selected=_fraction(len(findings), len(selected)),
+        verdict_counts=dict(sorted(Counter(item.verdict for item in findings.values()).items())),
+        dispositions=len(edits), reverified=reverified, not_reverified=len(edits) - reverified,
+    )
+    return findings, edits, coverage
+
+
+def assemble_report(state, run, workflow_status):
+    started = run.clock()
+    try:
+        base = _base(state, run, workflow_status, started)
+        if workflow_status == "failed":
+            reason = "planner_failed" if state["planner_output"] is None else "no_successful_specialists"
+            skipped = state.get("critic_output")
+            if skipped is not None and skipped.status == "skipped":
+                base["critic"].termination = skipped.termination
+                base["critic"].partial = skipped.partial
+            base["limitations"].append("There are no successful specialist assessments to present.")
+            return _finish(base, run, started, "failed_upstream", "execution_only", reason)
+        clinical, original, data = _clinical_source(state, run)
+        review = state.get("critic_output")
+        _require(review == run.report_review, "invalid_critic_handoff")
+        if review and review.status != "skipped":
+            _require(original is not None, "missing_critic_consensus")
+        claims = _registry(extract_claims(data), lambda item: item.id, "duplicate_claim")
+        questions = _registry(review.questions if review else [], lambda item: item.id, "duplicate_question")
+        evidence = _evidence(data, review, questions)
+        case_ids = {item.id for item in claims.values() if item.kind in ("case_report", "case_observation")}
+        findings, edits, coverage = _reviews(review, claims, evidence, questions, case_ids, original)
+        if review:
+            _require(run.critic_metadata is not None, "missing_critic_execution_metadata")
+            base["critic"] = CriticView(
+                termination=review.termination, verification_termination=review.verification_termination,
+                structural_status=run.critic_metadata["structural_validation"], structural_findings=review.structural_findings,
+                semantic_performed=bool(findings), partial=review.partial,
+                refinement_validation=review.refinement_validation, refinement_iterations=review.iterations,
+                original_consensus_ref=review.original_consensus_ref, questions=list(questions.values()),
+                selected_claim_ids=review.selected_claim_ids, unchecked_claim_ids=review.unchecked_claim_ids,
+                coverage=coverage,
+            )
+        contexts = {item.hypothesis_id: item for item in clinical.hypothesis_context}
+        items = {item.id: item for item in clinical.items}
+        excerpts = {claim.text.casefold().rstrip(".!?"): claim.id for claim in claims.values() if claim.id in case_ids}
+        views = {
+            key: ClaimView(original=claim,
+                           supporting_finding_ids=contexts[claim.item_id].finding_ids if claim.item_id in contexts else [],
+                           case_statement_ids=list(dict.fromkeys(
+                               excerpts[text] for item_id in contexts[claim.item_id].finding_ids
+                               if (text := items[item_id].text.casefold().rstrip(".!?")) in excerpts
+                           )) if claim.item_id in contexts else [],
+                           semantic_status="provisional" if key in findings else "unchecked",
+                           finding=findings.get(key), edit=edits.get(key),
+                           active=key not in edits or edits[key].operation.action != "withdraw")
+            for key, claim in claims.items()
+        }
+        for key, view in views.items():
+            for identifier in view.original.evidence_ids:
+                _require(identifier in evidence, "invalid_report_evidence_reference")
+                evidence[identifier].specialist_claim_ids.append(key)
+            if view.finding:
+                for identifier in view.finding.supporting_evidence_ids:
+                    evidence[identifier].supporting_claim_ids.append(key)
+                for identifier in view.finding.contradictory_evidence_ids:
+                    evidence[identifier].opposing_claim_ids.append(key)
+        base["items"] = items
+        base["claims"] = views
+        ordered = [key for key, view in views.items() if view.original.kind == "hypothesis" and view.active]
+        if original and original.synthesis and original.synthesis.hypotheses:
+            priorities = {choice.hypothesis_id: i for i, choice in enumerate(original.synthesis.hypotheses)}
+            ordered.sort(key=lambda key: priorities.get(views[key].original.item_id, len(priorities)))
+            base["hypothesis_order"] = "upstream_priority"
+        base["hypothesis_ids"] = ordered
+        base["issues"] = {issue.id: issue for issue in clinical.issues}
+        base["safety"] = Safety(
+            reported_risks=clinical.reported_risks, highest_reported_concern=clinical.highest_reported_risk,
+            high_risk_concerns=clinical.safety_concerns, minority_item_ids=clinical.complementary_ids,
+            unresolved_issue_ids=clinical.unresolved_issue_ids,
+        )
+        base["evidence"] = evidence
+        base["limitations"].extend(clinical.limitations)
+        if review:
+            base["limitations"].extend(review.limitations)
+        base["limitations"] = list(dict.fromkeys(base["limitations"]))
+        if original:
+            base["consensus"] = ConsensusView(
+                mode=original.mode, status=original.status, method=original.method, reason=original.reason,
+                specialists=original.successful_specialists, agreement_ids=original.agreement_ids,
+                complementary_ids=original.complementary_ids, debate_status=original.debate_status,
+                debate_reason=original.debate_reason, debate_issue_id=original.debate_issue_id,
+                debate_rounds=max((turn.round for turn in original.debate), default=0), debate=original.debate,
+                synthesis=original.synthesis,
+            )
+        if len(clinical.successful_specialists) == 1:
+            source, reason = "single_specialist", "one_successful_specialist"
+        elif edits:
+            source, reason = "reviewed_consensus", "validated_critic_dispositions"
+        elif original:
+            source, reason = "consensus", "original_consensus_preserved"
+        else:
+            source, reason = "specialists", "consensus_unavailable"
+        degraded = (
+            (original is not None and (original.status == "fallback" or original.debate_status == "partial"))
+            or (original is None and run.consensus_config.mode != "disabled")
+            or (review is not None and (review.status != "complete" or review.refinement_validation == "rejected"))
+            or any(status in ("insufficient", "unavailable") for participant in base["specialists"]
+                   if participant.original_assessment is not None for status in participant.evidence_status.values())
+        )
+        status = "partial" if workflow_status == "partial" else "degraded" if degraded else "complete"
+        return _finish(base, run, started, status, source, reason)
+    except (ReportIntegrityError, ValidationError, OutputParserException) as error:
+        base = _base(state, run, workflow_status, started, safe_only=True)
+        base["execution"].critic_status = "invalid"
+        base["validation_status"] = "failed"
+        base["validation_errors"] = [str(error) if isinstance(error, ReportIntegrityError) else "report_contract_violation"]
+        base["limitations"].append("The clinical presentation was withheld because report validation failed.")
+        return _finish(base, run, started, "validation_failed", "execution_only", "report_validation_failed")
+
+
+def _finish(base, run, started, status, source, reason):
+    # Detach all nested source payloads from mutable workflow state.
+    report = ClinicalReport.model_validate(deepcopy({**base, "status": status, "source": source, "source_reason": reason}))
+    report.reproducibility.report_latency_seconds = max(0, run.clock() - started)
+    return report

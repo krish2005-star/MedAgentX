@@ -8,8 +8,8 @@ from langchain_core.exceptions import OutputParserException
 
 from app.consensus.aggregate import stable_id
 
-from .claims import GRAPH_OVERCLAIM, SEMANTIC_KINDS
-from .schemas import Question, ReviewedFinding, VerificationEvidence
+from .claims import GRAPH_OVERCLAIM
+from .schemas import SEMANTIC_KINDS, Question, ReviewedFinding, VerificationEvidence
 
 ANSWER_PROMPT = """
 Answer these neutral medical-evidence questions using only the case excerpts and the

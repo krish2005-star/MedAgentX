@@ -16,8 +16,6 @@ GRAPH_OVERCLAIM = re.compile(
 COMMON_ITEMS = {"hypothesis": "hypothesis", "finding": "specialist_finding",
                 "evidence_interpretation": "medical_interpretation",
                 "missing": "missing_information", "limitation": "uncertainty"}
-SEMANTIC_KINDS = {"hypothesis", "specialist_finding", "medical_interpretation",
-                  "graph_relationship", "risk", "safety_concern"}
 
 
 def case_claims(case):

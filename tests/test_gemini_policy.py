@@ -12,6 +12,7 @@ from google.genai.errors import ClientError, ServerError
 from app.config import Settings
 from app.gemini import GeminiTransport, ModelCalls, ModelResponse
 from app.schemas import RoutedPlannerOutput, SpecialistOutput
+from evaluation.pilot_quota import PILOT_MODEL
 
 ASSESSMENT = {
     "specialist": "Gastroenterologist",
@@ -32,10 +33,10 @@ class FakeClock:
         self.now += seconds
 
 
-def policy(invoker, *, attempts=3, budget=10, timeout=4):
+def policy(invoker, *, attempts=3, budget=10, timeout=4, model="gemini-policy-fixture"):
     clock = FakeClock()
     settings = Settings(
-        planner_model="gemini-policy-fixture", api_key="offline-transport-fixture",
+        planner_model=model, api_key="offline-transport-fixture",
         max_attempts=attempts, request_timeout=timeout, run_budget=budget,
     )
     return ModelCalls(settings, invoker, budget, clock=clock, sleeper=clock.sleep, jitter=lambda a, b: a)
@@ -230,7 +231,8 @@ def test_pinned_sdk_transport_has_one_call_per_attempt_and_effective_timeout(cap
 
 
 @pytest.mark.integration
-def test_pinned_sdk_accepts_typed_planner_schema_and_retains_generation_defaults():
+@pytest.mark.parametrize("model", ["gemini-policy-fixture", PILOT_MODEL])
+def test_pinned_sdk_accepts_typed_planner_schema_and_model_sampling_defaults(model):
     payload = {
         "case_summary": "Mock summary", "complexity": "LOW",
         "selected_specialists": ["Pulmonology"],
@@ -243,7 +245,7 @@ def test_pinned_sdk_accepts_typed_planner_schema_and_retains_generation_defaults
         "usageMetadata": {"totalTokenCount": 8},
     }
     client = GeminiTransport(Settings(planner_model="gemini-sdk-fixture", api_key="offline-placeholder").api_key)
-    calls = policy(client)
+    calls = policy(client, model=model)
     try:
         with patch.object(_api_client.BaseApiClient, "_request_once", autospec=True,
                           return_value=_api_client.HttpResponse({}, [json.dumps(body)])) as transport:
@@ -252,8 +254,12 @@ def test_pinned_sdk_accepts_typed_planner_schema_and_retains_generation_defaults
         client.close()
     assert reason is None and output.tasks_for("Pulmonology") == ["Mock task"]
     request = transport.call_args.args[1]
+    assert urlsplit(request.url).path.endswith(f"/models/{model}:generateContent")
     generation = request.data["generationConfig"]
-    assert generation["temperature"] == 0.7
+    if model == PILOT_MODEL:
+        assert "temperature" not in generation
+    else:
+        assert generation["temperature"] == 0.7
     assert "specialist_tasks" in generation["responseJsonSchema"]["required"]
     usage = calls.stages["planner"]["attempts"][0]["usage"]
     assert usage["total_tokens"] == 8

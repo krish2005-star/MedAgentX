@@ -1,0 +1,3658 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MedAgentX local research API",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/health/live": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Liveness",
+        "operationId": "liveness_health_live_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Liveness"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Readiness",
+        "operationId": "readiness_health_ready_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/capabilities": {
+      "get": {
+        "tags": [
+          "Discovery"
+        ],
+        "summary": "Capabilities",
+        "operationId": "capabilities_api_v1_capabilities_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capabilities"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/specialists": {
+      "get": {
+        "tags": [
+          "Discovery"
+        ],
+        "summary": "List Specialists",
+        "operationId": "list_specialists_api_v1_specialists_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Specialist"
+                  },
+                  "type": "array",
+                  "title": "Response List Specialists Api V1 Specialists Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sample-cases": {
+      "get": {
+        "tags": [
+          "Discovery"
+        ],
+        "summary": "Sample Cases",
+        "operationId": "sample_cases_api_v1_sample_cases_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SampleCase"
+                  },
+                  "type": "array",
+                  "title": "Response Sample Cases Api V1 Sample Cases Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs": {
+      "post": {
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Submit Run",
+        "operationId": "submit_run_api_v1_runs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              },
+              "examples": {
+                "synthetic": {
+                  "summary": "Controlled synthetic run",
+                  "value": {
+                    "execution_mode": "mock",
+                    "sample_case_id": "case_002",
+                    "profile": "advanced-research"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Queued for execution",
+            "headers": {
+              "Location": {
+                "description": "Poll this relative URL",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStatus"
+                },
+                "example": {
+                  "api_version": "1",
+                  "run_id": "47df4179-752c-4f24-bfed-fd513059789a",
+                  "execution_mode": "mock",
+                  "configuration": {
+                    "profile": "advanced-research",
+                    "retrieval": "combined",
+                    "consensus": "adaptive",
+                    "critic": "refine"
+                  },
+                  "state": "queued",
+                  "submitted_at": "2026-12-13T12:00:00Z",
+                  "estimated_max_model_attempts": 25,
+                  "report_available": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid HTTP request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access or execution mode disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "Request body deadline exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body or case too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Submit JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid submission or policy combination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Queue full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected execution or server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local configuration or dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}": {
+      "get": {
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Run Status",
+        "operationId": "run_status_api_v1_runs__run_id__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or expired run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid submission or policy combination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Delete Run",
+        "operationId": "delete_run_api_v1_runs__run_id__delete",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown or expired run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Report pending or run cannot be deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid submission or policy combination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/report": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "Report Json",
+        "operationId": "report_json_api_v1_runs__run_id__report_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicalReport"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or expired run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Report pending or run cannot be deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid submission or policy combination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/report/markdown": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "Report Markdown",
+        "operationId": "report_markdown_api_v1_runs__run_id__report_markdown_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or expired run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Report pending or run cannot be deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid submission or policy combination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/history": {
+      "get": {
+        "tags": [
+          "History"
+        ],
+        "summary": "Assessment History",
+        "operationId": "assessment_history_api_v1_history_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ArchivedAssessment"
+                  },
+                  "type": "array",
+                  "title": "Response Assessment History Api V1 History Get"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local configuration or dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/history/{run_id}": {
+      "post": {
+        "tags": [
+          "History"
+        ],
+        "summary": "Save Assessment",
+        "operationId": "save_assessment_api_v1_history__run_id__post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchivedAssessment"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or expired run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Report pending or run cannot be deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid submission or policy combination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local configuration or dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "History"
+        ],
+        "summary": "Delete Saved Assessment",
+        "operationId": "delete_saved_assessment_api_v1_history__run_id__delete",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "503": {
+            "description": "Local configuration or dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/history/{run_id}/markdown": {
+      "get": {
+        "tags": [
+          "History"
+        ],
+        "summary": "Saved Markdown",
+        "operationId": "saved_markdown_api_v1_history__run_id__markdown_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown or expired run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local configuration or dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApiError": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationDetail"
+            },
+            "type": "array",
+            "title": "Details"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "title": "ApiError"
+      },
+      "ArchivedAssessment": {
+        "properties": {
+          "saved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Saved At"
+          },
+          "sample_case_id": {
+            "type": "string",
+            "title": "Sample Case Id"
+          },
+          "run": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "report": {
+            "$ref": "#/components/schemas/ClinicalReport"
+          }
+        },
+        "type": "object",
+        "required": [
+          "saved_at",
+          "sample_case_id",
+          "run",
+          "report"
+        ],
+        "title": "ArchivedAssessment"
+      },
+      "ArtifactAvailability": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "title": "Text"
+          },
+          "graph": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "title": "Graph"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text",
+          "graph"
+        ],
+        "title": "ArtifactAvailability"
+      },
+      "Capabilities": {
+        "properties": {
+          "api_version": {
+            "type": "string",
+            "title": "Api Version",
+            "default": "1"
+          },
+          "report_schema_version": {
+            "type": "string",
+            "title": "Report Schema Version",
+            "default": "1.0"
+          },
+          "execution_modes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "mock",
+                "live"
+              ]
+            },
+            "type": "array",
+            "title": "Execution Modes"
+          },
+          "retrieval_modes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "none",
+                "text",
+                "graph",
+                "combined"
+              ]
+            },
+            "type": "array",
+            "title": "Retrieval Modes"
+          },
+          "consensus_modes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "disabled",
+                "deterministic",
+                "single",
+                "adaptive"
+              ]
+            },
+            "type": "array",
+            "title": "Consensus Modes"
+          },
+          "critic_modes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "disabled",
+                "deterministic",
+                "cove",
+                "refine"
+              ]
+            },
+            "type": "array",
+            "title": "Critic Modes"
+          },
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileCapability"
+            },
+            "type": "array",
+            "title": "Profiles"
+          },
+          "critic_requires_consensus": {
+            "type": "boolean",
+            "const": true,
+            "title": "Critic Requires Consensus",
+            "default": true
+          },
+          "mock_requires_synthetic_case": {
+            "type": "boolean",
+            "const": true,
+            "title": "Mock Requires Synthetic Case",
+            "default": true
+          },
+          "specialists": {
+            "items": {
+              "$ref": "#/components/schemas/Specialist"
+            },
+            "type": "array",
+            "title": "Specialists"
+          },
+          "report_formats": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "json",
+                "markdown"
+              ]
+            },
+            "type": "array",
+            "title": "Report Formats"
+          },
+          "artifacts": {
+            "$ref": "#/components/schemas/ArtifactAvailability"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/Limits"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "execution_modes",
+          "retrieval_modes",
+          "consensus_modes",
+          "critic_modes",
+          "profiles",
+          "specialists",
+          "artifacts",
+          "limits"
+        ],
+        "title": "Capabilities"
+      },
+      "CaseOverview": {
+        "properties": {
+          "case_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Id"
+          },
+          "original_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Text"
+          },
+          "planner_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planner Summary"
+          },
+          "source_statement_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Source Statement Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "case_id",
+          "original_text",
+          "planner_summary"
+        ],
+        "title": "CaseOverview"
+      },
+      "Claim": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "case_report",
+              "case_observation",
+              "specialist_finding",
+              "hypothesis",
+              "medical_interpretation",
+              "graph_relationship",
+              "risk",
+              "safety_concern",
+              "missing_information",
+              "further_assessment",
+              "uncertainty"
+            ],
+            "title": "Kind"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Text"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "specialists": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Specialists"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Ids"
+          },
+          "contradictory_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Contradictory Ids"
+          },
+          "missing_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Ids"
+          },
+          "issue_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Issue Ids"
+          },
+          "protected": {
+            "type": "boolean",
+            "title": "Protected",
+            "default": false
+          },
+          "atomicity": {
+            "type": "string",
+            "enum": [
+              "source_statement",
+              "unsegmented"
+            ],
+            "title": "Atomicity",
+            "default": "unsegmented"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "text"
+        ],
+        "title": "Claim"
+      },
+      "ClaimView": {
+        "properties": {
+          "original": {
+            "$ref": "#/components/schemas/Claim"
+          },
+          "supporting_finding_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Supporting Finding Ids"
+          },
+          "case_statement_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Case Statement Ids"
+          },
+          "semantic_status": {
+            "type": "string",
+            "enum": [
+              "unchecked",
+              "provisional"
+            ],
+            "title": "Semantic Status",
+            "default": "unchecked"
+          },
+          "finding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewedFinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "edit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewedEdit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "original"
+        ],
+        "title": "ClaimView"
+      },
+      "ClinicalReport": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "1.0",
+            "title": "Schema Version"
+          },
+          "report_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Report Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "degraded",
+              "failed_upstream",
+              "validation_failed"
+            ],
+            "title": "Status"
+          },
+          "validation_status": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed"
+            ],
+            "title": "Validation Status"
+          },
+          "validation_errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Validation Errors"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "reviewed_consensus",
+              "consensus",
+              "specialists",
+              "single_specialist",
+              "execution_only"
+            ],
+            "title": "Source"
+          },
+          "source_reason": {
+            "type": "string",
+            "title": "Source Reason"
+          },
+          "case": {
+            "$ref": "#/components/schemas/CaseOverview"
+          },
+          "execution": {
+            "$ref": "#/components/schemas/Execution"
+          },
+          "planner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlannerOutput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "specialists": {
+            "items": {
+              "$ref": "#/components/schemas/Participation"
+            },
+            "type": "array",
+            "title": "Specialists"
+          },
+          "consensus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConsensusView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "type": "object",
+            "title": "Items"
+          },
+          "claims": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ClaimView"
+            },
+            "type": "object",
+            "title": "Claims"
+          },
+          "hypothesis_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hypothesis Ids"
+          },
+          "hypothesis_order": {
+            "type": "string",
+            "enum": [
+              "upstream_priority",
+              "deterministic"
+            ],
+            "title": "Hypothesis Order"
+          },
+          "issues": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Issue"
+            },
+            "type": "object",
+            "title": "Issues"
+          },
+          "safety": {
+            "$ref": "#/components/schemas/Safety"
+          },
+          "critic": {
+            "$ref": "#/components/schemas/CriticView"
+          },
+          "evidence": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EvidenceView"
+            },
+            "type": "object",
+            "title": "Evidence"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Limitations"
+          },
+          "clinical_review_required": {
+            "type": "boolean",
+            "const": true,
+            "title": "Clinical Review Required",
+            "default": true
+          },
+          "clinical_review_notice": {
+            "type": "string",
+            "const": "Research decision support. Qualified clinical review is required before any clinical use.",
+            "title": "Clinical Review Notice",
+            "default": "Research decision support. Qualified clinical review is required before any clinical use."
+          },
+          "reproducibility": {
+            "$ref": "#/components/schemas/Reproducibility"
+          },
+          "content_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Sha256"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "report_id",
+          "status",
+          "validation_status",
+          "validation_errors",
+          "source",
+          "source_reason",
+          "case",
+          "execution",
+          "planner",
+          "specialists",
+          "consensus",
+          "items",
+          "claims",
+          "hypothesis_ids",
+          "hypothesis_order",
+          "issues",
+          "safety",
+          "critic",
+          "evidence",
+          "limitations",
+          "reproducibility",
+          "content_sha256"
+        ],
+        "title": "ClinicalReport"
+      },
+      "ConsensusView": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "deterministic",
+              "single",
+              "adaptive"
+            ],
+            "title": "Mode"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "passthrough",
+              "fallback",
+              "skipped",
+              "disabled",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "none",
+              "single_specialist",
+              "deterministic",
+              "llm"
+            ],
+            "title": "Method"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "specialists": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Specialists"
+          },
+          "agreement_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Agreement Ids"
+          },
+          "complementary_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Complementary Ids"
+          },
+          "debate_status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "skipped"
+            ],
+            "title": "Debate Status"
+          },
+          "debate_reason": {
+            "type": "string",
+            "title": "Debate Reason"
+          },
+          "debate_issue_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Debate Issue Id"
+          },
+          "debate_rounds": {
+            "type": "integer",
+            "title": "Debate Rounds"
+          },
+          "debate": {
+            "items": {
+              "$ref": "#/components/schemas/DebateTurn"
+            },
+            "type": "array",
+            "title": "Debate"
+          },
+          "synthesis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SynthesisDraft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "status",
+          "method",
+          "reason",
+          "specialists",
+          "agreement_ids",
+          "complementary_ids",
+          "debate_status",
+          "debate_reason",
+          "debate_issue_id",
+          "debate_rounds",
+          "debate",
+          "synthesis"
+        ],
+        "title": "ConsensusView"
+      },
+      "Contribution": {
+        "properties": {
+          "specialist": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Specialist"
+          },
+          "original": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Original"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceUse"
+            },
+            "type": "array",
+            "title": "Evidence"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "specialist",
+          "original"
+        ],
+        "title": "Contribution"
+      },
+      "Coverage": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          },
+          "eligible": {
+            "type": "integer",
+            "title": "Eligible",
+            "default": 0
+          },
+          "selected": {
+            "type": "integer",
+            "title": "Selected",
+            "default": 0
+          },
+          "checked": {
+            "type": "integer",
+            "title": "Checked",
+            "default": 0
+          },
+          "unchecked": {
+            "type": "integer",
+            "title": "Unchecked",
+            "default": 0
+          },
+          "selection_fraction_of_eligible": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selection Fraction Of Eligible"
+          },
+          "checked_fraction_of_eligible": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked Fraction Of Eligible"
+          },
+          "checked_fraction_of_selected": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked Fraction Of Selected"
+          },
+          "verdict_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Verdict Counts"
+          },
+          "dispositions": {
+            "type": "integer",
+            "title": "Dispositions",
+            "default": 0
+          },
+          "reverified": {
+            "type": "integer",
+            "title": "Reverified",
+            "default": 0
+          },
+          "not_reverified": {
+            "type": "integer",
+            "title": "Not Reverified",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Coverage"
+      },
+      "CriticView": {
+        "properties": {
+          "termination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Termination"
+          },
+          "verification_termination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification Termination"
+          },
+          "structural_status": {
+            "type": "string",
+            "enum": [
+              "not_run",
+              "passed",
+              "failed"
+            ],
+            "title": "Structural Status"
+          },
+          "structural_findings": {
+            "items": {
+              "$ref": "#/components/schemas/StructuralFinding"
+            },
+            "type": "array",
+            "title": "Structural Findings"
+          },
+          "semantic_performed": {
+            "type": "boolean",
+            "title": "Semantic Performed"
+          },
+          "partial": {
+            "type": "boolean",
+            "title": "Partial"
+          },
+          "refinement_validation": {
+            "type": "string",
+            "enum": [
+              "not_run",
+              "accepted",
+              "rejected"
+            ],
+            "title": "Refinement Validation"
+          },
+          "refinement_iterations": {
+            "type": "integer",
+            "title": "Refinement Iterations"
+          },
+          "original_consensus_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Consensus Ref"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/Question"
+            },
+            "type": "array",
+            "title": "Questions"
+          },
+          "selected_claim_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Selected Claim Ids"
+          },
+          "unchecked_claim_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unchecked Claim Ids"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/Coverage"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "termination",
+          "verification_termination",
+          "structural_status",
+          "structural_findings",
+          "semantic_performed",
+          "partial",
+          "refinement_validation",
+          "refinement_iterations",
+          "original_consensus_ref"
+        ],
+        "title": "CriticView"
+      },
+      "DebateTurn": {
+        "properties": {
+          "round": {
+            "type": "integer",
+            "title": "Round"
+          },
+          "specialist": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Specialist"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "success",
+              "failed",
+              "skipped"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reconsideration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "round",
+          "specialist",
+          "status"
+        ],
+        "title": "DebateTurn"
+      },
+      "EvidenceClaim": {
+        "properties": {
+          "statement": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Statement"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Evidence Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "statement",
+          "evidence_ids"
+        ],
+        "title": "EvidenceClaim"
+      },
+      "EvidenceOrigin": {
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "specialist",
+              "verification"
+            ],
+            "title": "Stage"
+          },
+          "specialist": {
+            "type": "string",
+            "title": "Specialist"
+          },
+          "question_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Id"
+          },
+          "retrieved_for_verification": {
+            "type": "boolean",
+            "title": "Retrieved For Verification",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "stage",
+          "specialist"
+        ],
+        "title": "EvidenceOrigin"
+      },
+      "EvidenceSpecialistOutput": {
+        "properties": {
+          "specialist": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Specialist"
+          },
+          "assessment": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Assessment"
+          },
+          "possible_conditions": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Possible Conditions"
+          },
+          "supporting_findings": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Supporting Findings"
+          },
+          "missing_information": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Missing Information"
+          },
+          "risk_level": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MODERATE",
+              "HIGH",
+              "UNCERTAIN"
+            ],
+            "title": "Risk Level"
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Rationale"
+          },
+          "limitations": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Limitations"
+          },
+          "evidence_supported_conditions": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceClaim"
+            },
+            "type": "array",
+            "title": "Evidence Supported Conditions"
+          },
+          "evidence_supported_findings": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceClaim"
+            },
+            "type": "array",
+            "title": "Evidence Supported Findings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "specialist",
+          "assessment",
+          "risk_level",
+          "rationale"
+        ],
+        "title": "EvidenceSpecialistOutput"
+      },
+      "EvidenceUse": {
+        "properties": {
+          "evidence_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Evidence Id"
+          },
+          "specialist": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Specialist"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "evidence_id",
+          "specialist"
+        ],
+        "title": "EvidenceUse"
+      },
+      "EvidenceView": {
+        "properties": {
+          "evidence_id": {
+            "type": "string",
+            "title": "Evidence Id"
+          },
+          "modality": {
+            "type": "string",
+            "enum": [
+              "text",
+              "graph"
+            ],
+            "title": "Modality"
+          },
+          "source": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Source"
+          },
+          "excerpt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excerpt"
+          },
+          "origins": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceOrigin"
+            },
+            "type": "array",
+            "title": "Origins"
+          },
+          "specialist_claim_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Specialist Claim Ids"
+          },
+          "supporting_claim_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Supporting Claim Ids"
+          },
+          "opposing_claim_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Opposing Claim Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "evidence_id",
+          "modality",
+          "source",
+          "origins"
+        ],
+        "title": "EvidenceView"
+      },
+      "Execution": {
+        "properties": {
+          "workflow_status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "failed"
+            ],
+            "title": "Workflow Status"
+          },
+          "planner_status": {
+            "type": "string",
+            "enum": [
+              "success",
+              "failed",
+              "skipped",
+              "not_run"
+            ],
+            "title": "Planner Status"
+          },
+          "planner_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planner Reason"
+          },
+          "consensus_mode": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "deterministic",
+              "single",
+              "adaptive"
+            ],
+            "title": "Consensus Mode"
+          },
+          "consensus_status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "passthrough",
+              "fallback",
+              "skipped",
+              "disabled",
+              "unavailable"
+            ],
+            "title": "Consensus Status"
+          },
+          "critic_mode": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "deterministic",
+              "cove",
+              "refine"
+            ],
+            "title": "Critic Mode"
+          },
+          "critic_status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "fallback",
+              "skipped",
+              "disabled",
+              "unavailable",
+              "invalid"
+            ],
+            "title": "Critic Status"
+          },
+          "failure_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Failure Codes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "workflow_status",
+          "planner_status",
+          "planner_reason",
+          "consensus_mode",
+          "consensus_status",
+          "critic_mode",
+          "critic_status",
+          "failure_codes"
+        ],
+        "title": "Execution"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Issue": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "risk_difference",
+              "explicit_contradiction",
+              "potential_disagreement",
+              "missing_assessment",
+              "missing_evidence",
+              "missing_information",
+              "uncertain_risk"
+            ],
+            "title": "Kind"
+          },
+          "specialists": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Specialists"
+          },
+          "item_ids": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Item Ids"
+          },
+          "material": {
+            "type": "boolean",
+            "title": "Material",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "specialists"
+        ],
+        "title": "Issue"
+      },
+      "Item": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "hypothesis",
+              "finding",
+              "missing",
+              "limitation",
+              "evidence_interpretation"
+            ],
+            "title": "Kind"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Text"
+          },
+          "contributions": {
+            "items": {
+              "$ref": "#/components/schemas/Contribution"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Contributions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "text",
+          "contributions"
+        ],
+        "title": "Item"
+      },
+      "JsonValue": {},
+      "Limits": {
+        "properties": {
+          "max_concurrent_runs": {
+            "type": "integer",
+            "title": "Max Concurrent Runs"
+          },
+          "max_queued_runs": {
+            "type": "integer",
+            "title": "Max Queued Runs"
+          },
+          "max_retained_runs": {
+            "type": "integer",
+            "title": "Max Retained Runs"
+          },
+          "retention_seconds": {
+            "type": "number",
+            "title": "Retention Seconds"
+          },
+          "max_body_bytes": {
+            "type": "integer",
+            "title": "Max Body Bytes"
+          },
+          "max_case_chars": {
+            "type": "integer",
+            "title": "Max Case Chars"
+          },
+          "max_model_attempts": {
+            "type": "integer",
+            "title": "Max Model Attempts"
+          },
+          "body_timeout_seconds": {
+            "type": "number",
+            "title": "Body Timeout Seconds"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "max_concurrent_runs",
+          "max_queued_runs",
+          "max_retained_runs",
+          "retention_seconds",
+          "max_body_bytes",
+          "max_case_chars",
+          "max_model_attempts",
+          "body_timeout_seconds"
+        ],
+        "title": "Limits"
+      },
+      "Liveness": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "alive",
+            "title": "Status",
+            "default": "alive"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Liveness"
+      },
+      "Operation": {
+        "properties": {
+          "claim_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Claim Id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "retain",
+              "qualify",
+              "flag",
+              "withdraw",
+              "request_information",
+              "clinical_review"
+            ],
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "claim_id",
+          "action"
+        ],
+        "title": "Operation"
+      },
+      "Participation": {
+        "properties": {
+          "specialist": {
+            "type": "string",
+            "title": "Specialist"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "success",
+              "failed",
+              "skipped",
+              "not_run"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "selected": {
+            "type": "boolean",
+            "title": "Selected"
+          },
+          "assigned_tasks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Assigned Tasks"
+          },
+          "evidence_status": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "available",
+                "insufficient",
+                "unavailable",
+                "disabled",
+                "not_run"
+              ]
+            },
+            "type": "object",
+            "title": "Evidence Status"
+          },
+          "original_assessment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceSpecialistOutput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "specialist",
+          "status",
+          "selected",
+          "evidence_status"
+        ],
+        "title": "Participation"
+      },
+      "PlannerOutput": {
+        "properties": {
+          "case_summary": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Case Summary"
+          },
+          "complexity": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ],
+            "title": "Complexity"
+          },
+          "selected_specialists": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Selected Specialists"
+          },
+          "reasoning_tasks": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Reasoning Tasks"
+          },
+          "routing_rationale": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Routing Rationale"
+          },
+          "requires_multi_specialist": {
+            "type": "boolean",
+            "title": "Requires Multi Specialist"
+          },
+          "specialist_tasks": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SpecialistTasks"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specialist Tasks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "case_summary",
+          "complexity",
+          "selected_specialists",
+          "routing_rationale",
+          "requires_multi_specialist"
+        ],
+        "title": "PlannerOutput"
+      },
+      "ProfileCapability": {
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "basic",
+                  "evidence-grounded",
+                  "advanced-research"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
+          },
+          "retrieval": {
+            "type": "string",
+            "enum": [
+              "none",
+              "text",
+              "graph",
+              "combined"
+            ],
+            "title": "Retrieval",
+            "default": "none"
+          },
+          "consensus": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "deterministic",
+              "single",
+              "adaptive"
+            ],
+            "title": "Consensus",
+            "default": "disabled"
+          },
+          "critic": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "deterministic",
+              "cove",
+              "refine"
+            ],
+            "title": "Critic",
+            "default": "disabled"
+          },
+          "execution_modes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "mock",
+                "live"
+              ]
+            },
+            "type": "array",
+            "title": "Execution Modes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "execution_modes"
+        ],
+        "title": "ProfileCapability"
+      },
+      "Question": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "claim_id": {
+            "type": "string",
+            "title": "Claim Id"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "specialist": {
+            "type": "string",
+            "title": "Specialist"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "claim_id",
+          "question",
+          "specialist"
+        ],
+        "title": "Question"
+      },
+      "Readiness": {
+        "properties": {
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "api_configuration": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "invalid"
+            ],
+            "title": "Api Configuration"
+          },
+          "workflow": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "title": "Workflow"
+          },
+          "dependencies": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "title": "Dependencies"
+          },
+          "text_dependency": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "title": "Text Dependency"
+          },
+          "mock": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "unavailable"
+            ],
+            "title": "Mock"
+          },
+          "live": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "configured",
+              "misconfigured"
+            ],
+            "title": "Live"
+          },
+          "artifacts": {
+            "$ref": "#/components/schemas/ArtifactAvailability"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ready",
+          "api_configuration",
+          "workflow",
+          "dependencies",
+          "text_dependency",
+          "mock",
+          "live",
+          "artifacts"
+        ],
+        "title": "Readiness"
+      },
+      "Reconsideration": {
+        "properties": {
+          "issue_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Issue Id"
+          },
+          "specialist": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Specialist"
+          },
+          "position": {
+            "type": "string",
+            "enum": [
+              "retain",
+              "withdraw",
+              "uncertain"
+            ],
+            "title": "Position"
+          },
+          "focus_ids": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Focus Ids"
+          },
+          "withdraw_ids": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Withdraw Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "issue_id",
+          "specialist",
+          "position"
+        ],
+        "title": "Reconsideration"
+      },
+      "Reproducibility": {
+        "properties": {
+          "upstream_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upstream Run Id"
+          },
+          "upstream_mode": {
+            "type": "string",
+            "enum": [
+              "mocked",
+              "gemini"
+            ],
+            "title": "Upstream Mode"
+          },
+          "report_latency_seconds": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Report Latency Seconds"
+          },
+          "configuration": {
+            "type": "string",
+            "const": "deterministic",
+            "title": "Configuration",
+            "default": "deterministic"
+          },
+          "added_provider_attempts": {
+            "type": "integer",
+            "const": 0,
+            "title": "Added Provider Attempts",
+            "default": 0
+          },
+          "model_settings": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Model Settings"
+          },
+          "enabled_modalities": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "text",
+                "graph"
+              ]
+            },
+            "type": "array",
+            "title": "Enabled Modalities"
+          },
+          "artifacts": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Artifacts"
+          },
+          "fingerprints": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Fingerprints"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "upstream_run_id",
+          "upstream_mode",
+          "report_latency_seconds"
+        ],
+        "title": "Reproducibility"
+      },
+      "ReviewedEdit": {
+        "properties": {
+          "operation": {
+            "$ref": "#/components/schemas/Operation"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "reverification": {
+            "type": "string",
+            "enum": [
+              "reverified",
+              "not_reverified"
+            ],
+            "title": "Reverification",
+            "default": "not_reverified"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operation",
+          "reason"
+        ],
+        "title": "ReviewedEdit"
+      },
+      "ReviewedFinding": {
+        "properties": {
+          "claim_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Claim Id"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "partially_supported",
+              "contradicted",
+              "insufficient",
+              "unverifiable",
+              "not_applicable"
+            ],
+            "title": "Verdict"
+          },
+          "supporting_evidence_ids": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 16,
+            "title": "Supporting Evidence Ids"
+          },
+          "contradictory_evidence_ids": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 16,
+            "title": "Contradictory Evidence Ids"
+          },
+          "case_statement_ids": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 16,
+            "title": "Case Statement Ids"
+          },
+          "rationale": {
+            "type": "string",
+            "maxLength": 650,
+            "minLength": 1,
+            "title": "Rationale"
+          },
+          "limitations": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Limitations"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "retain",
+              "qualify",
+              "flag",
+              "withdraw",
+              "request_information",
+              "clinical_review"
+            ],
+            "title": "Action"
+          },
+          "method": {
+            "type": "string",
+            "const": "model_comparison",
+            "title": "Method",
+            "default": "model_comparison"
+          },
+          "evidence_scope": {
+            "type": "string",
+            "enum": [
+              "case_record",
+              "text",
+              "graph_association",
+              "mixed",
+              "no_cited_basis"
+            ],
+            "title": "Evidence Scope"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "claim_id",
+          "verdict",
+          "rationale",
+          "action",
+          "evidence_scope"
+        ],
+        "title": "ReviewedFinding"
+      },
+      "RunRequest": {
+        "properties": {
+          "execution_mode": {
+            "type": "string",
+            "enum": [
+              "mock",
+              "live"
+            ],
+            "title": "Execution Mode",
+            "default": "mock"
+          },
+          "sample_case_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Case Id"
+          },
+          "patient_case": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16384,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patient Case"
+          },
+          "case_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Id"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "basic",
+                  "evidence-grounded",
+                  "advanced-research"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
+          },
+          "retrieval": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "text",
+                  "graph",
+                  "combined"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrieval"
+          },
+          "consensus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "disabled",
+                  "deterministic",
+                  "single",
+                  "adaptive"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consensus"
+          },
+          "critic": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "disabled",
+                  "deterministic",
+                  "cove",
+                  "refine"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Critic"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RunRequest"
+      },
+      "RunStatus": {
+        "properties": {
+          "api_version": {
+            "type": "string",
+            "title": "Api Version",
+            "default": "1"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "execution_mode": {
+            "type": "string",
+            "enum": [
+              "mock",
+              "live"
+            ],
+            "title": "Execution Mode"
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/WorkflowOptions"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed"
+            ],
+            "title": "State"
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Submitted At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "queue_wait_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Wait Seconds"
+          },
+          "worker_duration_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worker Duration Seconds"
+          },
+          "estimated_max_model_attempts": {
+            "type": "integer",
+            "title": "Estimated Max Model Attempts"
+          },
+          "report_available": {
+            "type": "boolean",
+            "title": "Report Available",
+            "default": false
+          },
+          "report_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "complete",
+                  "partial",
+                  "degraded",
+                  "failed_upstream",
+                  "validation_failed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Status"
+          },
+          "workflow": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "execution_mode",
+          "configuration",
+          "state",
+          "submitted_at",
+          "estimated_max_model_attempts"
+        ],
+        "title": "RunStatus"
+      },
+      "Safety": {
+        "properties": {
+          "reported_risks": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Reported Risks"
+          },
+          "highest_reported_concern": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highest Reported Concern"
+          },
+          "high_risk_concerns": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "High Risk Concerns"
+          },
+          "minority_item_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Minority Item Ids"
+          },
+          "unresolved_issue_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unresolved Issue Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Safety"
+      },
+      "SampleCase": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "patient_case": {
+            "type": "string",
+            "title": "Patient Case"
+          },
+          "synthetic": {
+            "type": "boolean",
+            "const": true,
+            "title": "Synthetic",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "patient_case"
+        ],
+        "title": "SampleCase"
+      },
+      "Specialist": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "description"
+        ],
+        "title": "Specialist"
+      },
+      "SpecialistTasks": {
+        "properties": {
+          "specialist": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Specialist"
+          },
+          "tasks": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Tasks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "specialist",
+          "tasks"
+        ],
+        "title": "SpecialistTasks"
+      },
+      "StageSummary": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "success",
+              "failed",
+              "skipped",
+              "not_run"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "attempt_count": {
+            "type": "integer",
+            "title": "Attempt Count"
+          },
+          "retry_count": {
+            "type": "integer",
+            "title": "Retry Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "reason",
+          "attempt_count",
+          "retry_count"
+        ],
+        "title": "StageSummary"
+      },
+      "StructuralFinding": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "reference_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Id"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "invalid",
+              "conflict",
+              "gap"
+            ],
+            "title": "Level"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "level"
+        ],
+        "title": "StructuralFinding"
+      },
+      "SynthesisChoice": {
+        "properties": {
+          "hypothesis_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Hypothesis Id"
+          },
+          "finding_ids": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Finding Ids"
+          },
+          "missing_ids": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Missing Ids"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceUse"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Evidence"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hypothesis_id"
+        ],
+        "title": "SynthesisChoice"
+      },
+      "SynthesisDraft": {
+        "properties": {
+          "hypotheses": {
+            "items": {
+              "$ref": "#/components/schemas/SynthesisChoice"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Hypotheses"
+          },
+          "priority_missing_ids": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Priority Missing Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hypotheses"
+        ],
+        "title": "SynthesisDraft"
+      },
+      "TokenUsage": {
+        "properties": {
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "total_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Tokens"
+          },
+          "cached_input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached Input Tokens"
+          },
+          "reasoning_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Tokens"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "TokenUsage"
+      },
+      "ValidationDetail": {
+        "properties": {
+          "location": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "location",
+          "code"
+        ],
+        "title": "ValidationDetail"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "WorkflowOptions": {
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "basic",
+                  "evidence-grounded",
+                  "advanced-research"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
+          },
+          "retrieval": {
+            "type": "string",
+            "enum": [
+              "none",
+              "text",
+              "graph",
+              "combined"
+            ],
+            "title": "Retrieval",
+            "default": "none"
+          },
+          "consensus": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "deterministic",
+              "single",
+              "adaptive"
+            ],
+            "title": "Consensus",
+            "default": "disabled"
+          },
+          "critic": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "deterministic",
+              "cove",
+              "refine"
+            ],
+            "title": "Critic",
+            "default": "disabled"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "WorkflowOptions"
+      },
+      "WorkflowSummary": {
+        "properties": {
+          "upstream_run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Upstream Run Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "model_attempt_count": {
+            "type": "integer",
+            "title": "Model Attempt Count"
+          },
+          "retry_count": {
+            "type": "integer",
+            "title": "Retry Count"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/TokenUsage"
+          },
+          "usage_coverage": {
+            "$ref": "#/components/schemas/TokenUsage"
+          },
+          "latency_seconds": {
+            "type": "number",
+            "title": "Latency Seconds"
+          },
+          "report_latency_seconds": {
+            "type": "number",
+            "title": "Report Latency Seconds"
+          },
+          "stages": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StageSummary"
+            },
+            "type": "object",
+            "title": "Stages"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "upstream_run_id",
+          "status",
+          "model_attempt_count",
+          "retry_count",
+          "usage",
+          "usage_coverage",
+          "latency_seconds",
+          "report_latency_seconds",
+          "stages"
+        ],
+        "title": "WorkflowSummary"
+      }
+    }
+  }
+}

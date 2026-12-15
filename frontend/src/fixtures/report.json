@@ -1,0 +1,1711 @@
+{
+  "schema_version": "1.0",
+  "report_id": "report-d536cd8b61b2db6c",
+  "status": "complete",
+  "validation_status": "passed",
+  "validation_errors": [],
+  "source": "reviewed_consensus",
+  "source_reason": "validated_critic_dispositions",
+  "case": {
+    "case_id": "case_002",
+    "original_text": "A 62-year-old patient has chest discomfort, shortness of breath, dizziness, and occasional numbness in the left arm.",
+    "planner_summary": "Synthetic case for report assembly.",
+    "source_statement_ids": [
+      "claim-f37be23827b71a61"
+    ]
+  },
+  "execution": {
+    "workflow_status": "complete",
+    "planner_status": "success",
+    "planner_reason": null,
+    "consensus_mode": "adaptive",
+    "consensus_status": "complete",
+    "critic_mode": "refine",
+    "critic_status": "complete",
+    "failure_codes": []
+  },
+  "planner": {
+    "case_summary": "Synthetic case for report assembly.",
+    "complexity": "MEDIUM",
+    "selected_specialists": [
+      "Cardiology",
+      "Neurology"
+    ],
+    "reasoning_tasks": [
+      "Consider chest discomfort and shortness of breath.",
+      "Consider dizziness and left arm numbness."
+    ],
+    "routing_rationale": "The fixture assigns each concern to a relevant specialty.",
+    "requires_multi_specialist": true,
+    "specialist_tasks": [
+      {
+        "specialist": "Cardiology",
+        "tasks": [
+          "Consider chest discomfort and shortness of breath."
+        ]
+      },
+      {
+        "specialist": "Neurology",
+        "tasks": [
+          "Consider dizziness and left arm numbness."
+        ]
+      }
+    ]
+  },
+  "specialists": [
+    {
+      "specialist": "Cardiology",
+      "status": "success",
+      "reason": null,
+      "selected": true,
+      "assigned_tasks": [
+        "Consider chest discomfort and shortness of breath."
+      ],
+      "evidence_status": {
+        "text": "available",
+        "graph": "available"
+      },
+      "original_assessment": {
+        "specialist": "Cardiology",
+        "assessment": "Controlled Cardiology assessment for the synthetic case.",
+        "possible_conditions": [
+          "Fixture Cardiology hypothesis"
+        ],
+        "supporting_findings": [
+          "Left arm numbness",
+          "Chest discomfort"
+        ],
+        "missing_information": [
+          "Clarify symptom timing.",
+          "Unavailable investigation results."
+        ],
+        "risk_level": "HIGH",
+        "rationale": "This response exercises source attribution and uncertainty presentation.",
+        "limitations": [
+          "Controlled software fixture."
+        ],
+        "evidence_supported_conditions": [
+          {
+            "statement": "Fixture Cardiology hypothesis",
+            "evidence_ids": [
+              "ev-590e0521e1b7c3bd0215985d"
+            ]
+          },
+          {
+            "statement": "Fixture Cardiology hypothesis",
+            "evidence_ids": [
+              "kg-3f51a1069a81946a4ccd2a22"
+            ]
+          }
+        ],
+        "evidence_supported_findings": []
+      }
+    },
+    {
+      "specialist": "Neurology",
+      "status": "success",
+      "reason": null,
+      "selected": true,
+      "assigned_tasks": [
+        "Consider dizziness and left arm numbness."
+      ],
+      "evidence_status": {
+        "text": "available",
+        "graph": "available"
+      },
+      "original_assessment": {
+        "specialist": "Neurology",
+        "assessment": "Controlled Neurology assessment for the synthetic case.",
+        "possible_conditions": [
+          "Fixture Neurology hypothesis"
+        ],
+        "supporting_findings": [
+          "No left arm numbness",
+          "Dizziness"
+        ],
+        "missing_information": [
+          "Clarify symptom timing.",
+          "Unavailable investigation results."
+        ],
+        "risk_level": "LOW",
+        "rationale": "This response exercises source attribution and uncertainty presentation.",
+        "limitations": [
+          "Controlled software fixture."
+        ],
+        "evidence_supported_conditions": [
+          {
+            "statement": "Fixture Neurology hypothesis",
+            "evidence_ids": [
+              "ev-1a6ac0c9db45b7750471c038"
+            ]
+          },
+          {
+            "statement": "Fixture Neurology hypothesis",
+            "evidence_ids": [
+              "kg-3f51a1069a81946a4ccd2a22"
+            ]
+          }
+        ],
+        "evidence_supported_findings": []
+      }
+    },
+    {
+      "specialist": "Pulmonology",
+      "status": "skipped",
+      "reason": "not_selected",
+      "selected": false,
+      "assigned_tasks": [],
+      "evidence_status": {
+        "text": "not_run",
+        "graph": "not_run"
+      },
+      "original_assessment": null
+    },
+    {
+      "specialist": "Gastroenterology",
+      "status": "skipped",
+      "reason": "not_selected",
+      "selected": false,
+      "assigned_tasks": [],
+      "evidence_status": {
+        "text": "not_run",
+        "graph": "not_run"
+      },
+      "original_assessment": null
+    },
+    {
+      "specialist": "GeneralMedicine",
+      "status": "skipped",
+      "reason": "not_selected",
+      "selected": false,
+      "assigned_tasks": [],
+      "evidence_status": {
+        "text": "not_run",
+        "graph": "not_run"
+      },
+      "original_assessment": null
+    }
+  ],
+  "consensus": {
+    "mode": "adaptive",
+    "status": "complete",
+    "method": "llm",
+    "reason": "validated_synthesis",
+    "specialists": [
+      "Cardiology",
+      "Neurology"
+    ],
+    "agreement_ids": [
+      "item-29a1f46c0ab0ca6b",
+      "item-b551736c37df2ba3",
+      "item-37bfc881304d1792"
+    ],
+    "complementary_ids": [
+      "item-0ecb2195193da40c",
+      "item-14906342df18e1ab"
+    ],
+    "debate_status": "complete",
+    "debate_reason": "round_limit",
+    "debate_issue_id": "issue-19f88532065033bc",
+    "debate_rounds": 1,
+    "debate": [
+      {
+        "round": 1,
+        "specialist": "Cardiology",
+        "status": "success",
+        "reason": null,
+        "revision": {
+          "issue_id": "issue-19f88532065033bc",
+          "specialist": "Cardiology",
+          "position": "uncertain",
+          "focus_ids": [],
+          "withdraw_ids": []
+        }
+      },
+      {
+        "round": 1,
+        "specialist": "Neurology",
+        "status": "success",
+        "reason": null,
+        "revision": {
+          "issue_id": "issue-19f88532065033bc",
+          "specialist": "Neurology",
+          "position": "uncertain",
+          "focus_ids": [],
+          "withdraw_ids": []
+        }
+      }
+    ],
+    "synthesis": {
+      "hypotheses": [
+        {
+          "hypothesis_id": "item-0ecb2195193da40c",
+          "finding_ids": [],
+          "missing_ids": [],
+          "evidence": []
+        },
+        {
+          "hypothesis_id": "item-14906342df18e1ab",
+          "finding_ids": [],
+          "missing_ids": [],
+          "evidence": []
+        }
+      ],
+      "priority_missing_ids": []
+    }
+  },
+  "items": {
+    "item-0ecb2195193da40c": {
+      "id": "item-0ecb2195193da40c",
+      "kind": "hypothesis",
+      "text": "Fixture Cardiology hypothesis",
+      "contributions": [
+        {
+          "specialist": "Cardiology",
+          "original": "Fixture Cardiology hypothesis",
+          "evidence": [
+            {
+              "evidence_id": "ev-590e0521e1b7c3bd0215985d",
+              "specialist": "Cardiology"
+            },
+            {
+              "evidence_id": "kg-3f51a1069a81946a4ccd2a22",
+              "specialist": "Cardiology"
+            }
+          ]
+        }
+      ]
+    },
+    "item-bc0a37d2e7142628": {
+      "id": "item-bc0a37d2e7142628",
+      "kind": "finding",
+      "text": "Left arm numbness",
+      "contributions": [
+        {
+          "specialist": "Cardiology",
+          "original": "Left arm numbness",
+          "evidence": []
+        }
+      ]
+    },
+    "item-bb697093e8a5f120": {
+      "id": "item-bb697093e8a5f120",
+      "kind": "finding",
+      "text": "Chest discomfort",
+      "contributions": [
+        {
+          "specialist": "Cardiology",
+          "original": "Chest discomfort",
+          "evidence": []
+        }
+      ]
+    },
+    "item-29a1f46c0ab0ca6b": {
+      "id": "item-29a1f46c0ab0ca6b",
+      "kind": "missing",
+      "text": "Clarify symptom timing.",
+      "contributions": [
+        {
+          "specialist": "Cardiology",
+          "original": "Clarify symptom timing.",
+          "evidence": []
+        },
+        {
+          "specialist": "Neurology",
+          "original": "Clarify symptom timing.",
+          "evidence": []
+        }
+      ]
+    },
+    "item-b551736c37df2ba3": {
+      "id": "item-b551736c37df2ba3",
+      "kind": "missing",
+      "text": "Unavailable investigation results.",
+      "contributions": [
+        {
+          "specialist": "Cardiology",
+          "original": "Unavailable investigation results.",
+          "evidence": []
+        },
+        {
+          "specialist": "Neurology",
+          "original": "Unavailable investigation results.",
+          "evidence": []
+        }
+      ]
+    },
+    "item-37bfc881304d1792": {
+      "id": "item-37bfc881304d1792",
+      "kind": "limitation",
+      "text": "Controlled software fixture.",
+      "contributions": [
+        {
+          "specialist": "Cardiology",
+          "original": "Controlled software fixture.",
+          "evidence": []
+        },
+        {
+          "specialist": "Neurology",
+          "original": "Controlled software fixture.",
+          "evidence": []
+        }
+      ]
+    },
+    "item-14906342df18e1ab": {
+      "id": "item-14906342df18e1ab",
+      "kind": "hypothesis",
+      "text": "Fixture Neurology hypothesis",
+      "contributions": [
+        {
+          "specialist": "Neurology",
+          "original": "Fixture Neurology hypothesis",
+          "evidence": [
+            {
+              "evidence_id": "ev-1a6ac0c9db45b7750471c038",
+              "specialist": "Neurology"
+            },
+            {
+              "evidence_id": "kg-3f51a1069a81946a4ccd2a22",
+              "specialist": "Neurology"
+            }
+          ]
+        }
+      ]
+    },
+    "item-bd6f66c7b4c29163": {
+      "id": "item-bd6f66c7b4c29163",
+      "kind": "finding",
+      "text": "No left arm numbness",
+      "contributions": [
+        {
+          "specialist": "Neurology",
+          "original": "No left arm numbness",
+          "evidence": []
+        }
+      ]
+    },
+    "item-889f8768a46b1931": {
+      "id": "item-889f8768a46b1931",
+      "kind": "finding",
+      "text": "Dizziness",
+      "contributions": [
+        {
+          "specialist": "Neurology",
+          "original": "Dizziness",
+          "evidence": []
+        }
+      ]
+    }
+  },
+  "claims": {
+    "claim-f37be23827b71a61": {
+      "original": {
+        "id": "claim-f37be23827b71a61",
+        "kind": "case_report",
+        "text": "A 62-year-old patient has chest discomfort, shortness of breath, dizziness, and occasional numbness in the left arm.",
+        "item_id": null,
+        "specialists": [],
+        "evidence_ids": [],
+        "contradictory_ids": [],
+        "missing_ids": [],
+        "issue_ids": [],
+        "protected": true,
+        "atomicity": "unsegmented"
+      },
+      "supporting_finding_ids": [],
+      "case_statement_ids": [],
+      "semantic_status": "unchecked",
+      "finding": null,
+      "edit": null,
+      "active": true
+    },
+    "claim-46367bf58d19a5db": {
+      "original": {
+        "id": "claim-46367bf58d19a5db",
+        "kind": "hypothesis",
+        "text": "Fixture Cardiology hypothesis",
+        "item_id": "item-0ecb2195193da40c",
+        "specialists": [
+          "Cardiology"
+        ],
+        "evidence_ids": [
+          "ev-590e0521e1b7c3bd0215985d",
+          "kg-3f51a1069a81946a4ccd2a22"
+        ],
+        "contradictory_ids": [
+          "item-bc0a37d2e7142628",
+          "item-bd6f66c7b4c29163"
+        ],
+        "missing_ids": [
+          "item-29a1f46c0ab0ca6b",
+          "item-b551736c37df2ba3"
+        ],
+        "issue_ids": [
+          "issue-a5f20fed349222a6"
+        ],
+        "protected": true,
+        "atomicity": "unsegmented"
+      },
+      "supporting_finding_ids": [
+        "item-bc0a37d2e7142628",
+        "item-bb697093e8a5f120"
+      ],
+      "case_statement_ids": [],
+      "semantic_status": "provisional",
+      "finding": {
+        "claim_id": "claim-46367bf58d19a5db",
+        "verdict": "insufficient",
+        "supporting_evidence_ids": [],
+        "contradictory_evidence_ids": [],
+        "case_statement_ids": [],
+        "rationale": "Controlled comparison for report verification.",
+        "limitations": [],
+        "action": "clinical_review",
+        "method": "model_comparison",
+        "evidence_scope": "no_cited_basis"
+      },
+      "edit": {
+        "operation": {
+          "claim_id": "claim-46367bf58d19a5db",
+          "action": "qualify"
+        },
+        "reason": "insufficient: Controlled comparison for report verification.",
+        "reverification": "reverified"
+      },
+      "active": true
+    },
+    "claim-125d345b875ece2b": {
+      "original": {
+        "id": "claim-125d345b875ece2b",
+        "kind": "specialist_finding",
+        "text": "Left arm numbness",
+        "item_id": "item-bc0a37d2e7142628",
+        "specialists": [
+          "Cardiology"
+        ],
+        "evidence_ids": [],
+        "contradictory_ids": [
+          "item-bd6f66c7b4c29163"
+        ],
+        "missing_ids": [],
+        "issue_ids": [
+          "issue-19f88532065033bc"
+        ],
+        "protected": true,
+        "atomicity": "unsegmented"
+      },
+      "supporting_finding_ids": [],
+      "case_statement_ids": [],
+      "semantic_status": "provisional",
+      "finding": {
+        "claim_id": "claim-125d345b875ece2b",
+        "verdict": "insufficient",
+        "supporting_evidence_ids": [],
+        "contradictory_evidence_ids": [],
+        "case_statement_ids": [],
+        "rationale": "Controlled comparison for report verification.",
+        "limitations": [],
+        "action": "clinical_review",
+        "method": "model_comparison",
+        "evidence_scope": "no_cited_basis"
+      },
+      "edit": {
+        "operation": {
+          "claim_id": "claim-125d345b875ece2b",
+          "action": "qualify"
+        },
+        "reason": "insufficient: Controlled comparison for report verification.",
+        "reverification": "reverified"
+      },
+      "active": true
+    },
+    "claim-110a3d0722ac0e1a": {
+      "original": {
+        "id": "claim-110a3d0722ac0e1a",
+        "kind": "specialist_finding",
+        "text": "Chest discomfort",
+        "item_id": "item-bb697093e8a5f120",
+        "specialists": [
+          "Cardiology"
+        ],
+        "evidence_ids": [],
+        "contradictory_ids": [],
+        "missing_ids": [],
+        "issue_ids": [],
+        "protected": true,
+        "atomicity": "unsegmented"
+      },
+      "supporting_finding_ids": [],
+      "case_statement_ids": [],
+      "semantic_status": "provisional",
+      "finding": {
+        "claim_id": "claim-110a3d0722ac0e1a",
+        "verdict": "insufficient",
+        "supporting_evidence_ids": [],
+        "contradictory_evidence_ids": [],
+        "case_statement_ids": [],
+        "rationale": "Controlled comparison for report verification.",
+        "limitations": [],
+        "action": "clinical_review",
+        "method": "model_comparison",
+        "evidence_scope": "no_cited_basis"
+      },
+      "edit": {
+        "operation": {
+          "claim_id": "claim-110a3d0722ac0e1a",
+          "action": "qualify"
+        },
+        "reason": "insufficient: Controlled comparison for report verification.",
+        "reverification": "reverified"
+      },
+      "active": true
+    },
+    "claim-8701c09af3a694f0": {
+      "original": {
+        "id": "claim-8701c09af3a694f0",
+        "kind": "further_assessment",
+        "text": "Clarify symptom timing.",
+        "item_id": "item-29a1f46c0ab0ca6b",
+        "specialists": [
+          "Cardiology",
+          "Neurology"
+        ],
+        "evidence_ids": [],
+        "contradictory_ids": [],
+        "missing_ids": [],
+        "issue_ids": [
+          "issue-a218db6e1d8abd7e"
+        ],
+        "protected": true,
+        "atomicity": "unsegmented"
+      },
+      "supporting_finding_ids": [],
+      "case_statement_ids": [],
+      "semantic_status": "unchecked",
+      "finding": null,
+      "edit": null,
+      "active": true
+    },
+    "claim-d94ee4247ecdbb4d": {
+      "original": {
+        "id": "claim-d94ee4247ecdbb4d",
+        "kind": "missing_information",
+        "text": "Unavailable investigation results.",
+        "item_id": "item-b551736c37df2ba3",
+        "specialists": [
+          "Cardiology",
+          "Neurology"
+        ],
+        "evidence_ids": [],
+        "contradictory_ids": [],
+        "missing_ids": [],
+        "issue_ids": [
+          "issue-a218db6e1d8abd7e"
+        ],
+        "protected": true,
+        "atomicity": "unsegmented"
+      },
+      "supporting_finding_ids": [],
+      "case_statement_ids": [],
+      "semantic_status": "unchecked",
+      "finding": null,
+      "edit": null,
+      "active": true
+    },
+    "claim-d01ef605c8ef1357": {
+      "original": {
+        "id": "claim-d01ef605c8ef1357",
+        "kind": "uncertainty",
+        "text": "Controlled software fixture.",
+        "item_id": "item-37bfc881304d1792",
+        "specialists": [
+          "Cardiology",
+          "Neurology"
+        ],
+        "evidence_ids": [],
+        "contradictory_ids": [],
+        "missing_ids": [],
+        "issue_ids": [],
+        "protected": true,
+        "atomicity": "unsegmented"
+      },
+      "supporting_finding_ids": [],
+      "case_statement_ids": [],
+      "semantic_status": "unchecked",
+      "finding": null,
+      "edit": null,
+      "active": true
+    },
+    "claim-953c3c42396a0669": {
+      "original": {
+        "id": "claim-953c3c42396a0669",
+        "kind": "hypothesis",
+        "text": "Fixture Neurology hypothesis",
+        "item_id": "item-14906342df18e1ab",
+        "specialists": [
+          "Neurology"
+        ],
+        "evidence_ids": [
+          "ev-1a6ac0c9db45b7750471c038",
+          "kg-3f51a1069a81946a4ccd2a22"
+        ],
+        "contradictory_ids": [
+          "item-bc0a37d2e7142628",
+          "item-bd6f66c7b4c29163"
+        ],
+        "missing_ids": [
+          "item-29a1f46c0ab0ca6b",
+          "item-b551736c37df2ba3"
+        ],
+        "issue_ids": [
+          "issue-a5f20fed349222a6"
+        ],
+        "protected": true,
+        "atomicity": "unsegmented"
+      },
+      "supporting_finding_ids": [
+        "item-bd6f66c7b4c29163",
+        "item-889f8768a46b1931"
+      ],
+      "case_statement_ids": [],
+      "semantic_status": "provisional",
+      "finding": {
+        "claim_id": "claim-953c3c42396a0669",
+        "verdict": "insufficient",
+        "supporting_evidence_ids": [],
+        "contradictory_evidence_ids": [],
+        "case_statement_ids": [],
+        "rationale": "Controlled comparison for report verification.",
+        "limitations": [],
+        "action": "clinical_review",
+        "method": "model_comparison",
+        "evidence_scope": "no_cited_basis"
+      },
+      "edit": {
+        "operation": {
+          "claim_id": "claim-953c3c42396a0669",
+          "action": "qualify"
+        },
+        "reason": "insufficient: Controlled comparison for report verification.",
+        "reverification": "reverified"
+      },
+      "active": true
+    },
+    "claim-f52ef1d5f7181087": {
+      "original": {
+        "id": "claim-f52ef1d5f7181087",
+        "kind": "specialist_finding",
+        "text": "No left arm numbness",
+        "item_id": "item-bd6f66c7b4c29163",
+        "specialists": [
+          "Neurology"
+        ],
+        "evidence_ids": [],
+        "contradictory_ids": [
+          "item-bc0a37d2e7142628"
+        ],
+        "missing_ids": [],
+        "issue_ids": [
+          "issue-19f88532065033bc"
+        ],
+        "protected": false,
+        "atomicity": "unsegmented"
+      },
+      "supporting_finding_ids": [],
+      "case_statement_ids": [],
+      "semantic_status": "unchecked",
+      "finding": null,
+      "edit": null,
+      "active": true
+    },
+    "claim-d874cced900f3891": {
+      "original": {
+        "id": "claim-d874cced900f3891",
+        "kind": "specialist_finding",
+        "text": "Dizziness",
+        "item_id": "item-889f8768a46b1931",
+        "specialists": [
+          "Neurology"
+        ],
+        "evidence_ids": [],
+        "contradictory_ids": [],
+        "missing_ids": [],
+        "issue_ids": [],
+        "protected": false,
+        "atomicity": "unsegmented"
+      },
+      "supporting_finding_ids": [],
+      "case_statement_ids": [],
+      "semantic_status": "unchecked",
+      "finding": null,
+      "edit": null,
+      "active": true
+    },
+    "claim-0235954829a61acb": {
+      "original": {
+        "id": "claim-0235954829a61acb",
+        "kind": "risk",
+        "text": "Cardiology reported HIGH risk.",
+        "item_id": null,
+        "specialists": [
+          "Cardiology"
+        ],
+        "evidence_ids": [],
+        "contradictory_ids": [],
+        "missing_ids": [],
+        "issue_ids": [],
+        "protected": true,
+        "atomicity": "unsegmented"
+      },
+      "supporting_finding_ids": [],
+      "case_statement_ids": [],
+      "semantic_status": "unchecked",
+      "finding": null,
+      "edit": null,
+      "active": true
+    },
+    "claim-a0d013fa356da025": {
+      "original": {
+        "id": "claim-a0d013fa356da025",
+        "kind": "risk",
+        "text": "Neurology reported LOW risk.",
+        "item_id": null,
+        "specialists": [
+          "Neurology"
+        ],
+        "evidence_ids": [],
+        "contradictory_ids": [],
+        "missing_ids": [],
+        "issue_ids": [],
+        "protected": true,
+        "atomicity": "unsegmented"
+      },
+      "supporting_finding_ids": [],
+      "case_statement_ids": [],
+      "semantic_status": "unchecked",
+      "finding": null,
+      "edit": null,
+      "active": true
+    },
+    "claim-7d76e7c46eb2cfb7": {
+      "original": {
+        "id": "claim-7d76e7c46eb2cfb7",
+        "kind": "safety_concern",
+        "text": "Controlled Cardiology assessment for the synthetic case.",
+        "item_id": null,
+        "specialists": [
+          "Cardiology"
+        ],
+        "evidence_ids": [],
+        "contradictory_ids": [],
+        "missing_ids": [],
+        "issue_ids": [],
+        "protected": true,
+        "atomicity": "unsegmented"
+      },
+      "supporting_finding_ids": [],
+      "case_statement_ids": [],
+      "semantic_status": "provisional",
+      "finding": {
+        "claim_id": "claim-7d76e7c46eb2cfb7",
+        "verdict": "insufficient",
+        "supporting_evidence_ids": [],
+        "contradictory_evidence_ids": [],
+        "case_statement_ids": [],
+        "rationale": "Controlled comparison for report verification.",
+        "limitations": [],
+        "action": "clinical_review",
+        "method": "model_comparison",
+        "evidence_scope": "no_cited_basis"
+      },
+      "edit": {
+        "operation": {
+          "claim_id": "claim-7d76e7c46eb2cfb7",
+          "action": "qualify"
+        },
+        "reason": "insufficient: Controlled comparison for report verification.",
+        "reverification": "reverified"
+      },
+      "active": true
+    },
+    "claim-5aa55f61345cb8f0": {
+      "original": {
+        "id": "claim-5aa55f61345cb8f0",
+        "kind": "graph_relationship",
+        "text": "idiopathic hypereosinophilic syndrome → Dyspnea (disease_phenotype_positive)",
+        "item_id": null,
+        "specialists": [
+          "Cardiology",
+          "Neurology"
+        ],
+        "evidence_ids": [
+          "kg-3f51a1069a81946a4ccd2a22"
+        ],
+        "contradictory_ids": [],
+        "missing_ids": [],
+        "issue_ids": [],
+        "protected": false,
+        "atomicity": "source_statement"
+      },
+      "supporting_finding_ids": [],
+      "case_statement_ids": [],
+      "semantic_status": "provisional",
+      "finding": {
+        "claim_id": "claim-5aa55f61345cb8f0",
+        "verdict": "insufficient",
+        "supporting_evidence_ids": [],
+        "contradictory_evidence_ids": [],
+        "case_statement_ids": [],
+        "rationale": "Controlled comparison for report verification.",
+        "limitations": [],
+        "action": "clinical_review",
+        "method": "model_comparison",
+        "evidence_scope": "no_cited_basis"
+      },
+      "edit": {
+        "operation": {
+          "claim_id": "claim-5aa55f61345cb8f0",
+          "action": "qualify"
+        },
+        "reason": "insufficient: Controlled comparison for report verification.",
+        "reverification": "reverified"
+      },
+      "active": true
+    },
+    "claim-791427f1739c987d": {
+      "original": {
+        "id": "claim-791427f1739c987d",
+        "kind": "uncertainty",
+        "text": "risk difference",
+        "item_id": null,
+        "specialists": [
+          "Cardiology",
+          "Neurology"
+        ],
+        "evidence_ids": [],
+        "contradictory_ids": [],
+        "missing_ids": [],
+        "issue_ids": [
+          "issue-90e3944a112ac453"
+        ],
+        "protected": true,
+        "atomicity": "unsegmented"
+      },
+      "supporting_finding_ids": [],
+      "case_statement_ids": [],
+      "semantic_status": "unchecked",
+      "finding": null,
+      "edit": null,
+      "active": true
+    },
+    "claim-afdbfbf4659f2b60": {
+      "original": {
+        "id": "claim-afdbfbf4659f2b60",
+        "kind": "uncertainty",
+        "text": "explicit contradiction",
+        "item_id": null,
+        "specialists": [
+          "Cardiology",
+          "Neurology"
+        ],
+        "evidence_ids": [],
+        "contradictory_ids": [
+          "item-bc0a37d2e7142628",
+          "item-bd6f66c7b4c29163"
+        ],
+        "missing_ids": [],
+        "issue_ids": [
+          "issue-19f88532065033bc"
+        ],
+        "protected": true,
+        "atomicity": "unsegmented"
+      },
+      "supporting_finding_ids": [],
+      "case_statement_ids": [],
+      "semantic_status": "unchecked",
+      "finding": null,
+      "edit": null,
+      "active": true
+    },
+    "claim-68976b3e8e2a7046": {
+      "original": {
+        "id": "claim-68976b3e8e2a7046",
+        "kind": "uncertainty",
+        "text": "potential disagreement",
+        "item_id": null,
+        "specialists": [
+          "Cardiology",
+          "Neurology"
+        ],
+        "evidence_ids": [],
+        "contradictory_ids": [
+          "item-0ecb2195193da40c",
+          "item-14906342df18e1ab"
+        ],
+        "missing_ids": [],
+        "issue_ids": [
+          "issue-a5f20fed349222a6"
+        ],
+        "protected": true,
+        "atomicity": "unsegmented"
+      },
+      "supporting_finding_ids": [],
+      "case_statement_ids": [],
+      "semantic_status": "unchecked",
+      "finding": null,
+      "edit": null,
+      "active": true
+    },
+    "claim-afe408c07aa9cb33": {
+      "original": {
+        "id": "claim-afe408c07aa9cb33",
+        "kind": "uncertainty",
+        "text": "missing information",
+        "item_id": null,
+        "specialists": [
+          "Cardiology",
+          "Neurology"
+        ],
+        "evidence_ids": [],
+        "contradictory_ids": [
+          "item-29a1f46c0ab0ca6b",
+          "item-b551736c37df2ba3"
+        ],
+        "missing_ids": [],
+        "issue_ids": [
+          "issue-a218db6e1d8abd7e"
+        ],
+        "protected": true,
+        "atomicity": "unsegmented"
+      },
+      "supporting_finding_ids": [],
+      "case_statement_ids": [],
+      "semantic_status": "unchecked",
+      "finding": null,
+      "edit": null,
+      "active": true
+    }
+  },
+  "hypothesis_ids": [
+    "claim-46367bf58d19a5db",
+    "claim-953c3c42396a0669"
+  ],
+  "hypothesis_order": "upstream_priority",
+  "issues": {
+    "issue-90e3944a112ac453": {
+      "id": "issue-90e3944a112ac453",
+      "kind": "risk_difference",
+      "specialists": [
+        "Cardiology",
+        "Neurology"
+      ],
+      "item_ids": [],
+      "material": true
+    },
+    "issue-19f88532065033bc": {
+      "id": "issue-19f88532065033bc",
+      "kind": "explicit_contradiction",
+      "specialists": [
+        "Cardiology",
+        "Neurology"
+      ],
+      "item_ids": [
+        "item-bc0a37d2e7142628",
+        "item-bd6f66c7b4c29163"
+      ],
+      "material": true
+    },
+    "issue-a5f20fed349222a6": {
+      "id": "issue-a5f20fed349222a6",
+      "kind": "potential_disagreement",
+      "specialists": [
+        "Cardiology",
+        "Neurology"
+      ],
+      "item_ids": [
+        "item-0ecb2195193da40c",
+        "item-14906342df18e1ab"
+      ],
+      "material": false
+    },
+    "issue-a218db6e1d8abd7e": {
+      "id": "issue-a218db6e1d8abd7e",
+      "kind": "missing_information",
+      "specialists": [
+        "Cardiology",
+        "Neurology"
+      ],
+      "item_ids": [
+        "item-29a1f46c0ab0ca6b",
+        "item-b551736c37df2ba3"
+      ],
+      "material": false
+    }
+  },
+  "safety": {
+    "reported_risks": {
+      "Cardiology": "HIGH",
+      "Neurology": "LOW"
+    },
+    "highest_reported_concern": "HIGH",
+    "high_risk_concerns": {
+      "Cardiology": "Controlled Cardiology assessment for the synthetic case."
+    },
+    "minority_item_ids": [
+      "item-0ecb2195193da40c",
+      "item-14906342df18e1ab"
+    ],
+    "unresolved_issue_ids": [
+      "issue-90e3944a112ac453",
+      "issue-19f88532065033bc",
+      "issue-a5f20fed349222a6",
+      "issue-a218db6e1d8abd7e"
+    ]
+  },
+  "critic": {
+    "termination": "refinement_completed",
+    "verification_termination": "verification_completed",
+    "structural_status": "passed",
+    "structural_findings": [
+      {
+        "code": "literal_contradiction",
+        "reference_id": "issue-19f88532065033bc",
+        "level": "conflict"
+      },
+      {
+        "code": "missing_information",
+        "reference_id": "issue-a218db6e1d8abd7e",
+        "level": "gap"
+      }
+    ],
+    "semantic_performed": true,
+    "partial": false,
+    "refinement_validation": "accepted",
+    "refinement_iterations": 1,
+    "original_consensus_ref": "consensus-c63ddbdc506e112d",
+    "questions": [
+      {
+        "id": "question-3548204a8aebbeb0",
+        "claim_id": "claim-7d76e7c46eb2cfb7",
+        "question": "Which recorded observations and source statements are relevant to safety in Cardiology review?",
+        "specialist": "Cardiology",
+        "evidence_ids": [
+          "ev-590e0521e1b7c3bd0215985d",
+          "ev-f518c19ca83cc9c039456401",
+          "kg-3f51a1069a81946a4ccd2a22"
+        ]
+      },
+      {
+        "id": "question-ceaef6faee45e719",
+        "claim_id": "claim-5aa55f61345cb8f0",
+        "question": "What relationship, orientation and evidence scope does the supplied graph record specify?",
+        "specialist": "Cardiology",
+        "evidence_ids": [
+          "kg-3f51a1069a81946a4ccd2a22",
+          "ev-590e0521e1b7c3bd0215985d",
+          "ev-f518c19ca83cc9c039456401"
+        ]
+      },
+      {
+        "id": "question-1f812268e48a89bd",
+        "claim_id": "claim-46367bf58d19a5db",
+        "question": "What observations and source limitations matter when assessing the topic in Cardiology review?",
+        "specialist": "Cardiology",
+        "evidence_ids": [
+          "ev-590e0521e1b7c3bd0215985d",
+          "kg-3f51a1069a81946a4ccd2a22",
+          "ev-f518c19ca83cc9c039456401"
+        ]
+      },
+      {
+        "id": "question-02c1f3a140ae3f1b",
+        "claim_id": "claim-953c3c42396a0669",
+        "question": "What observations and source limitations matter when assessing the topic in Neurology review?",
+        "specialist": "Neurology",
+        "evidence_ids": [
+          "ev-1a6ac0c9db45b7750471c038",
+          "kg-3f51a1069a81946a4ccd2a22"
+        ]
+      },
+      {
+        "id": "question-9c36bd8a163fede9",
+        "claim_id": "claim-125d345b875ece2b",
+        "question": "What does the case explicitly record or deny about the observations relevant to Cardiology? Case vocabulary to consider: left, arm, numbness.",
+        "specialist": "Cardiology",
+        "evidence_ids": [
+          "ev-590e0521e1b7c3bd0215985d",
+          "ev-f518c19ca83cc9c039456401",
+          "kg-3f51a1069a81946a4ccd2a22"
+        ]
+      },
+      {
+        "id": "question-def982b403760b68",
+        "claim_id": "claim-110a3d0722ac0e1a",
+        "question": "What does the case explicitly record or deny about the observations relevant to Cardiology? Case vocabulary to consider: chest, discomfort.",
+        "specialist": "Cardiology",
+        "evidence_ids": [
+          "ev-590e0521e1b7c3bd0215985d",
+          "ev-f518c19ca83cc9c039456401",
+          "kg-3f51a1069a81946a4ccd2a22"
+        ]
+      }
+    ],
+    "selected_claim_ids": [
+      "claim-7d76e7c46eb2cfb7",
+      "claim-5aa55f61345cb8f0",
+      "claim-46367bf58d19a5db",
+      "claim-953c3c42396a0669",
+      "claim-125d345b875ece2b",
+      "claim-110a3d0722ac0e1a"
+    ],
+    "unchecked_claim_ids": [
+      "claim-f37be23827b71a61",
+      "claim-8701c09af3a694f0",
+      "claim-d94ee4247ecdbb4d",
+      "claim-d01ef605c8ef1357",
+      "claim-f52ef1d5f7181087",
+      "claim-d874cced900f3891",
+      "claim-0235954829a61acb",
+      "claim-a0d013fa356da025",
+      "claim-791427f1739c987d",
+      "claim-afdbfbf4659f2b60",
+      "claim-68976b3e8e2a7046",
+      "claim-afe408c07aa9cb33"
+    ],
+    "coverage": {
+      "total": 18,
+      "eligible": 10,
+      "selected": 6,
+      "checked": 6,
+      "unchecked": 12,
+      "selection_fraction_of_eligible": 0.6,
+      "checked_fraction_of_eligible": 0.6,
+      "checked_fraction_of_selected": 1.0,
+      "verdict_counts": {
+        "insufficient": 6
+      },
+      "dispositions": 6,
+      "reverified": 6,
+      "not_reverified": 0
+    }
+  },
+  "evidence": {
+    "ev-1a6ac0c9db45b7750471c038": {
+      "evidence_id": "ev-1a6ac0c9db45b7750471c038",
+      "modality": "text",
+      "source": {
+        "evidence_id": "ev-1a6ac0c9db45b7750471c038",
+        "document_id": "ninds-tia",
+        "title": "Transient Ischemic Attack (TIA)",
+        "publisher": "National Institute of Neurological Disorders and Stroke",
+        "url": "https://www.ninds.nih.gov/health-information/disorders/transient-ischemic-attack-tia",
+        "rights": "Original MedAgentX factual summary of cited NIH material; no source images or article text reproduced",
+        "accessed_on": "2026-12-10",
+        "document_sha256": "4297a1a450db3b5062c0c913e8501babd974ba96206c85b2dbfde119629d0825",
+        "section": "Transient neurological symptoms",
+        "words": [
+          0,
+          34
+        ]
+      },
+      "excerpt": "Temporary loss of brain blood flow can cause sudden one-sided numbness or weakness, difficulty with speech or vision, or dizziness and trouble walking. Resolution of symptoms does not rule out an important vascular event.",
+      "origins": [
+        {
+          "stage": "specialist",
+          "specialist": "Neurology",
+          "question_id": null,
+          "retrieved_for_verification": false
+        },
+        {
+          "stage": "verification",
+          "specialist": "Neurology",
+          "question_id": "question-02c1f3a140ae3f1b",
+          "retrieved_for_verification": false
+        }
+      ],
+      "specialist_claim_ids": [
+        "claim-953c3c42396a0669"
+      ],
+      "supporting_claim_ids": [],
+      "opposing_claim_ids": []
+    },
+    "ev-590e0521e1b7c3bd0215985d": {
+      "evidence_id": "ev-590e0521e1b7c3bd0215985d",
+      "modality": "text",
+      "source": {
+        "evidence_id": "ev-590e0521e1b7c3bd0215985d",
+        "document_id": "nhlbi-heart-attack-symptoms",
+        "title": "Heart Attack — Symptoms",
+        "publisher": "National Heart, Lung, and Blood Institute",
+        "url": "https://www.nhlbi.nih.gov/health/heart-attack/symptoms",
+        "rights": "Original MedAgentX factual summary of cited NIH material; no source images or article text reproduced",
+        "accessed_on": "2026-12-10",
+        "document_sha256": "404690d33d91f19f503dcbad48834f593ba36593d544fe86b86e3e53ee2fb1b0",
+        "section": "Symptom presentation",
+        "words": [
+          0,
+          34
+        ]
+      },
+      "excerpt": "Myocardial infarction may involve pressure or other discomfort in the chest. Discomfort can extend into an arm, the back, jaw or upper abdomen. Shortness of breath, nausea, sweating or light-headedness may accompany the presentation.",
+      "origins": [
+        {
+          "stage": "specialist",
+          "specialist": "Cardiology",
+          "question_id": null,
+          "retrieved_for_verification": false
+        },
+        {
+          "stage": "verification",
+          "specialist": "Cardiology",
+          "question_id": "question-3548204a8aebbeb0",
+          "retrieved_for_verification": false
+        },
+        {
+          "stage": "verification",
+          "specialist": "Cardiology",
+          "question_id": "question-ceaef6faee45e719",
+          "retrieved_for_verification": false
+        },
+        {
+          "stage": "verification",
+          "specialist": "Cardiology",
+          "question_id": "question-1f812268e48a89bd",
+          "retrieved_for_verification": false
+        },
+        {
+          "stage": "verification",
+          "specialist": "Cardiology",
+          "question_id": "question-9c36bd8a163fede9",
+          "retrieved_for_verification": false
+        },
+        {
+          "stage": "verification",
+          "specialist": "Cardiology",
+          "question_id": "question-def982b403760b68",
+          "retrieved_for_verification": false
+        }
+      ],
+      "specialist_claim_ids": [
+        "claim-46367bf58d19a5db"
+      ],
+      "supporting_claim_ids": [],
+      "opposing_claim_ids": []
+    },
+    "ev-e76660d8fe6364804df42c9a": {
+      "evidence_id": "ev-e76660d8fe6364804df42c9a",
+      "modality": "text",
+      "source": {
+        "evidence_id": "ev-e76660d8fe6364804df42c9a",
+        "document_id": "nhlbi-heart-attack-symptoms",
+        "title": "Heart Attack — Symptoms",
+        "publisher": "National Heart, Lung, and Blood Institute",
+        "url": "https://www.nhlbi.nih.gov/health/heart-attack/symptoms",
+        "rights": "Original MedAgentX factual summary of cited NIH material; no source images or article text reproduced",
+        "accessed_on": "2026-12-10",
+        "document_sha256": "404690d33d91f19f503dcbad48834f593ba36593d544fe86b86e3e53ee2fb1b0",
+        "section": "Variation in presentation",
+        "words": [
+          0,
+          30
+        ]
+      },
+      "excerpt": "Symptom intensity and speed of onset vary. Some people have few or atypical symptoms. A clinical assessment is needed to distinguish a heart attack from other causes of chest symptoms.",
+      "origins": [
+        {
+          "stage": "specialist",
+          "specialist": "Cardiology",
+          "question_id": null,
+          "retrieved_for_verification": false
+        }
+      ],
+      "specialist_claim_ids": [],
+      "supporting_claim_ids": [],
+      "opposing_claim_ids": []
+    },
+    "ev-f518c19ca83cc9c039456401": {
+      "evidence_id": "ev-f518c19ca83cc9c039456401",
+      "modality": "text",
+      "source": {
+        "evidence_id": "ev-f518c19ca83cc9c039456401",
+        "document_id": "nhlbi-coronary-symptoms",
+        "title": "Coronary Heart Disease — Symptoms",
+        "publisher": "National Heart, Lung, and Blood Institute",
+        "url": "https://www.nhlbi.nih.gov/health/coronary-heart-disease/symptoms",
+        "rights": "Original MedAgentX factual summary of cited NIH material; no source images or article text reproduced",
+        "accessed_on": "2026-12-10",
+        "document_sha256": "998d792055fc0df0e3c0c24346acc7b503692dba98bee8408ef37c3643178bee",
+        "section": "Angina and related symptoms",
+        "words": [
+          0,
+          41
+        ]
+      },
+      "excerpt": "Coronary heart disease can present with chest discomfort or breathlessness. The context, including activity, rest and change over time, helps distinguish symptom patterns. The disease can also be silent, so the absence of a typical pattern does not rule it out.",
+      "origins": [
+        {
+          "stage": "specialist",
+          "specialist": "Cardiology",
+          "question_id": null,
+          "retrieved_for_verification": false
+        },
+        {
+          "stage": "verification",
+          "specialist": "Cardiology",
+          "question_id": "question-3548204a8aebbeb0",
+          "retrieved_for_verification": false
+        },
+        {
+          "stage": "verification",
+          "specialist": "Cardiology",
+          "question_id": "question-ceaef6faee45e719",
+          "retrieved_for_verification": false
+        },
+        {
+          "stage": "verification",
+          "specialist": "Cardiology",
+          "question_id": "question-1f812268e48a89bd",
+          "retrieved_for_verification": false
+        },
+        {
+          "stage": "verification",
+          "specialist": "Cardiology",
+          "question_id": "question-9c36bd8a163fede9",
+          "retrieved_for_verification": false
+        },
+        {
+          "stage": "verification",
+          "specialist": "Cardiology",
+          "question_id": "question-def982b403760b68",
+          "retrieved_for_verification": false
+        }
+      ],
+      "specialist_claim_ids": [],
+      "supporting_claim_ids": [],
+      "opposing_claim_ids": []
+    },
+    "kg-3f51a1069a81946a4ccd2a22": {
+      "evidence_id": "kg-3f51a1069a81946a4ccd2a22",
+      "modality": "graph",
+      "source": {
+        "evidence_id": "kg-3f51a1069a81946a4ccd2a22",
+        "relation": "disease_phenotype_positive",
+        "display_relation": "phenotype present",
+        "source_node": {
+          "key": "ac3c025d7bb2b15d9853a9425e87558cad955a0df89d33ecbaa6a51c0d98fb1d",
+          "native_id": "11895",
+          "type": "disease",
+          "name": "idiopathic hypereosinophilic syndrome",
+          "namespace": "MONDO",
+          "primekg_index": "28414"
+        },
+        "target_node": {
+          "key": "0b1ddfe6319ffff65b97dc55d3bb5b06d43daf5662b817ff5157a8cb06797ba0",
+          "native_id": "2094",
+          "type": "effect/phenotype",
+          "name": "Dyspnea",
+          "namespace": "HPO",
+          "primekg_index": "23011"
+        }
+      },
+      "excerpt": null,
+      "origins": [
+        {
+          "stage": "specialist",
+          "specialist": "Cardiology",
+          "question_id": null,
+          "retrieved_for_verification": false
+        },
+        {
+          "stage": "specialist",
+          "specialist": "Neurology",
+          "question_id": null,
+          "retrieved_for_verification": false
+        },
+        {
+          "stage": "verification",
+          "specialist": "Cardiology",
+          "question_id": "question-3548204a8aebbeb0",
+          "retrieved_for_verification": false
+        },
+        {
+          "stage": "verification",
+          "specialist": "Cardiology",
+          "question_id": "question-ceaef6faee45e719",
+          "retrieved_for_verification": false
+        },
+        {
+          "stage": "verification",
+          "specialist": "Cardiology",
+          "question_id": "question-1f812268e48a89bd",
+          "retrieved_for_verification": false
+        },
+        {
+          "stage": "verification",
+          "specialist": "Neurology",
+          "question_id": "question-02c1f3a140ae3f1b",
+          "retrieved_for_verification": false
+        },
+        {
+          "stage": "verification",
+          "specialist": "Cardiology",
+          "question_id": "question-9c36bd8a163fede9",
+          "retrieved_for_verification": false
+        },
+        {
+          "stage": "verification",
+          "specialist": "Cardiology",
+          "question_id": "question-def982b403760b68",
+          "retrieved_for_verification": false
+        }
+      ],
+      "specialist_claim_ids": [
+        "claim-46367bf58d19a5db",
+        "claim-953c3c42396a0669",
+        "claim-5aa55f61345cb8f0"
+      ],
+      "supporting_claim_ids": [],
+      "opposing_claim_ids": []
+    }
+  },
+  "limitations": [
+    "Specialist hypotheses and reported risk signals require qualified clinical review.",
+    "Source attribution and model verification do not establish clinical correctness.",
+    "Synthesis preserves specialist-reported observations and uncertainty. Clinical review is required.",
+    "Case excerpts preserve source wording. Compound statements are not atomically segmented.",
+    "Structural and model checks do not establish clinical accuracy or eliminate correlated model errors."
+  ],
+  "clinical_review_required": true,
+  "clinical_review_notice": "Research decision support. Qualified clinical review is required before any clinical use.",
+  "reproducibility": {
+    "upstream_run_id": "c624bd87-02ff-4e0c-bd5f-915b77b0b36d",
+    "upstream_mode": "mocked",
+    "report_latency_seconds": 0.007423625999763317,
+    "configuration": "deterministic",
+    "added_provider_attempts": 0,
+    "model_settings": {
+      "planner_model": "gemini-offline-fixture",
+      "specialist_model": null,
+      "request_timeout": 60,
+      "run_budget": 180,
+      "max_attempts": 3
+    },
+    "enabled_modalities": [
+      "text",
+      "graph"
+    ],
+    "artifacts": {
+      "text": {
+        "mode": "hybrid",
+        "top_k": 4,
+        "context_byte_limit": 1800,
+        "timeout_seconds": 5,
+        "index_config": {
+          "chunk_words": 85,
+          "overlap_words": 12,
+          "dimensions": 8
+        },
+        "bm25": {
+          "k1": 1.5,
+          "b": 0.75
+        },
+        "dense_min_cosine": 0.35,
+        "rrf_k": 60,
+        "reranker": null,
+        "index_artifact_sha256": null,
+        "provenance": {
+          "corpus_version": "medagentx-development-v1",
+          "corpus_sha256": "9c2f035632fc7cd2d3ed458e8e96607f6485da09b16d816ca441b729c68dd688",
+          "document_hashes": {
+            "nhlbi-asthma-symptoms": "1a5b93247e262791e0607c15b2a60dc080cfac5a5352534e9fde6e959c522a94",
+            "nhlbi-asthma-diagnosis": "7c644a3e002542a7bd3902acf0f411a4a952128e30eb62ea6da44e5dba9823b2",
+            "nhlbi-heart-attack-symptoms": "404690d33d91f19f503dcbad48834f593ba36593d544fe86b86e3e53ee2fb1b0",
+            "nhlbi-coronary-symptoms": "998d792055fc0df0e3c0c24346acc7b503692dba98bee8408ef37c3643178bee",
+            "ninds-tia": "4297a1a450db3b5062c0c913e8501babd974ba96206c85b2dbfde119629d0825",
+            "ninds-stroke-signs": "4cbcc0f0ddd49866577ecbe715e7f9f1cb463a0e71d4efa1623d8341e000f0ba",
+            "niddk-gerd-symptoms": "5585f80b279fd8bc8516b8c6605854fd1aea14750501ff04c40252f9a2a1e63b",
+            "niddk-gallstone-symptoms": "5038b8ec45185792561f144d45e78d5eb8020d22690a3adf765bd3d851dd27be",
+            "niddk-hypoglycemia": "4441e32df4a4c80d63b8e26a22af5da4cc8a4ea0b01227c550278b83383d0adf"
+          },
+          "index_config": {
+            "chunk_words": 85,
+            "overlap_words": 12,
+            "dimensions": 8
+          },
+          "embedding_id": "tfidf-lsa",
+          "embedding_revision": "v1",
+          "embedding_dimensions": 8,
+          "numpy_version": "2.4.2"
+        }
+      },
+      "graph": {
+        "settings": {
+          "max_depth": 1,
+          "max_nodes": 20,
+          "max_edges": 10,
+          "max_seeds": 5,
+          "context_bytes": 1800,
+          "timeout_seconds": 5.0,
+          "direction": "both",
+          "relations": [],
+          "seed_types": [
+            "disease",
+            "effect/phenotype",
+            "drug",
+            "anatomy"
+          ],
+          "phrase_words": 6,
+          "aliases": true,
+          "synonyms": true
+        },
+        "linking_revision": "clinical-spans-v1",
+        "sqlite_runtime_version": "3.46.1",
+        "provenance": {
+          "aliases_count": 2,
+          "aliases_sha256": "49068c82611eec8b1993f43f39b7d54a3e9b440c5001ef386fd89525e23fc983",
+          "dataset": {
+            "kind": "actual",
+            "license": "CC0-1.0 deposit; MONDO and HPO attribution retained",
+            "name": "PrimeKG development excerpt",
+            "source": "https://dataverse.harvard.edu/api/access/datafile/6180620",
+            "version": "2.1"
+          },
+          "dataset_sha256": "97d51b75ea3c662fa684405b277f813ed14b99a1e6faa3b41f7251b3cfad8bb5",
+          "duplicate_edges": 0,
+          "edge_count": 31,
+          "filtered_rows": 0,
+          "format_version": 1,
+          "input_distinct_node_indexes": 34,
+          "input_rows": 31,
+          "invalid_rows": 0,
+          "node_count": 34,
+          "node_index_conflicts": 0,
+          "node_name_variants": 0,
+          "node_types": [
+            "disease",
+            "effect/phenotype"
+          ],
+          "relation_types": [
+            "disease_phenotype_positive"
+          ],
+          "selected_relations": [],
+          "sqlite_build_version": "3.46.1",
+          "artifact_sha256": "5f88b04ff844da7e6b3384342744ffbefa3a382c5baeb13a2e4cef52c715dd87"
+        }
+      }
+    },
+    "fingerprints": {
+      "planner": {
+        "model_id": "gemini-offline-fixture",
+        "generation": {
+          "temperature": null,
+          "adapter_temperature": 0.7,
+          "structured_output": "json_schema"
+        },
+        "prompt_sha256": "8a4d0ffab6f54843b7ceec3bab9518574215582fcdbc09260101b90b5ff354ea",
+        "schema_sha256": "71a2ec52b9d69aea45c684dee50da1166b9fa7ff6a1bef051f108ba752ea3620",
+        "observed_model_revisions": []
+      },
+      "Cardiology": {
+        "model_id": "gemini-offline-fixture",
+        "generation": {
+          "temperature": 0.0,
+          "adapter_temperature": 0.0,
+          "structured_output": "json_schema"
+        },
+        "prompt_sha256": "53fadb6e9df30cb9f760af600f31cd678eb69e028a4b95e5cd70cefe5a548858",
+        "schema_sha256": "ea6288bf2f2c4cd9224216ceadd721930c3a4aa2c26785779710a96cc15e10fe",
+        "observed_model_revisions": []
+      },
+      "Neurology": {
+        "model_id": "gemini-offline-fixture",
+        "generation": {
+          "temperature": 0.0,
+          "adapter_temperature": 0.0,
+          "structured_output": "json_schema"
+        },
+        "prompt_sha256": "b4944822f13b1fd05578200a17c39f78293c2d966ab5e40a2023dd3437edf98b",
+        "schema_sha256": "ea6288bf2f2c4cd9224216ceadd721930c3a4aa2c26785779710a96cc15e10fe",
+        "observed_model_revisions": []
+      },
+      "debate_1_Cardiology": {
+        "model_id": "gemini-offline-fixture",
+        "generation": {
+          "temperature": 0.0,
+          "adapter_temperature": 0.0,
+          "structured_output": "json_schema"
+        },
+        "prompt_sha256": "e9b890fbb362919d0f1d938f9ab40915b883191d76f5f7491230782bf77a2c4d",
+        "schema_sha256": "a6847cb111025e66d8d026aa16a00648d9a3d743f0eaf74d827e7120eba0e3bc",
+        "observed_model_revisions": []
+      },
+      "debate_1_Neurology": {
+        "model_id": "gemini-offline-fixture",
+        "generation": {
+          "temperature": 0.0,
+          "adapter_temperature": 0.0,
+          "structured_output": "json_schema"
+        },
+        "prompt_sha256": "e9b890fbb362919d0f1d938f9ab40915b883191d76f5f7491230782bf77a2c4d",
+        "schema_sha256": "a6847cb111025e66d8d026aa16a00648d9a3d743f0eaf74d827e7120eba0e3bc",
+        "observed_model_revisions": []
+      },
+      "consensus": {
+        "model_id": "gemini-offline-fixture",
+        "generation": {
+          "temperature": 0.0,
+          "adapter_temperature": 0.0,
+          "structured_output": "json_schema"
+        },
+        "prompt_sha256": "5263d0fa07f6bc8b47573f3771a69951002c6ec64d75e0d03651f4ba0a45d16c",
+        "schema_sha256": "d642f5c93a32ba3104f44ce7a3a47a8507bd8218f2e6065589fa20174bfe6be9",
+        "observed_model_revisions": []
+      },
+      "critic_answer": {
+        "model_id": "gemini-offline-fixture",
+        "generation": {
+          "temperature": 0.0,
+          "adapter_temperature": 0.0,
+          "structured_output": "json_schema"
+        },
+        "prompt_sha256": "1d275a5c5c34e89346adb3a030cbdc304a0b478c0d97bd99f6bffbe15c8c6188",
+        "schema_sha256": "96bbba4bad1a449a583557f6d8fc9b304f0134f0a1c57a7b784885432508e49a",
+        "observed_model_revisions": []
+      },
+      "critic_compare": {
+        "model_id": "gemini-offline-fixture",
+        "generation": {
+          "temperature": 0.0,
+          "adapter_temperature": 0.0,
+          "structured_output": "json_schema"
+        },
+        "prompt_sha256": "2e93fcbc1c10702607b8a215ba02d49ba905c14d2befb736365bbaa7ef1b9c83",
+        "schema_sha256": "dff88f06e0b1796d5e1560fe0bb3e19afa973dd27c7a5022fd94db83f90ab31a",
+        "observed_model_revisions": []
+      },
+      "critic_refine_1": {
+        "model_id": "gemini-offline-fixture",
+        "generation": {
+          "temperature": 0.0,
+          "adapter_temperature": 0.0,
+          "structured_output": "json_schema"
+        },
+        "prompt_sha256": "1c3e04ab8e6890e22216f5c8868c1a1b560edeba6f5f3dd2bc74e49ae74fe6c5",
+        "schema_sha256": "36e14d4524f7a834c65a9afc6349aa6d73733aa878f322d56f618e218539fc13",
+        "observed_model_revisions": []
+      },
+      "critic_recheck_1": {
+        "model_id": "gemini-offline-fixture",
+        "generation": {
+          "temperature": 0.0,
+          "adapter_temperature": 0.0,
+          "structured_output": "json_schema"
+        },
+        "prompt_sha256": "2cf6c9b0d666a2077b4b21ab27698bd7c845991c88b54fc4046203e1584fabe2",
+        "schema_sha256": "5d8ca0b99ad8fc26e0cad480534805cb60ca3c55d66f38be5fc0935364015481",
+        "observed_model_revisions": []
+      }
+    }
+  },
+  "content_sha256": "2a6890fbdfd685d750cb98264fbe4efd8e576dd05df64155823e6c66a53fbcc8"
+}

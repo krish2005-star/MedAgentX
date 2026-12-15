@@ -25,6 +25,10 @@ with (
     patch.object(json, "load", side_effect=AssertionError("fixture read")),
 ):
     import app.main
+    import app.report.demo
+    from app.api.main import create_app
+    create_app()
+    import evaluation.report
     import test_gemini
 """
     result = subprocess.run(

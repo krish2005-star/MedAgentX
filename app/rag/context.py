@@ -7,7 +7,7 @@ from pathlib import Path
 from time import monotonic
 
 from .corpus import DEFAULT_CORPUS, RetrievalError, load_corpus
-from .index import BM25_B, BM25_K1, DENSE_MIN_COSINE, MODES, RRF_K, EvidenceIndex, Hit, IndexConfig, Mode
+from .index import BM25_B, BM25_K1, DENSE_MIN_COSINE, LEXICAL_MODES, MODES, RRF_K, EvidenceIndex, Hit, IndexConfig, Mode
 
 
 @dataclass(frozen=True)
@@ -19,6 +19,7 @@ class RetrievalConfig:
     top_k: int = 4
     context_bytes: int = 1800
     timeout_seconds: float = 5
+    all_specialties: bool = False
 
     def __post_init__(self):
         if self.mode not in MODES or type(self.top_k) is not int or not 1 <= self.top_k <= 20:
@@ -84,7 +85,7 @@ class RetrievalSession:
                 config = self.config.index_config
                 if self.config.index_path is not None:
                     self.index = EvidenceIndex.load(self.config.index_path, corpus, config)
-                elif self.config.mode == "sparse":
+                elif self.config.mode in LEXICAL_MODES:
                     self.index = EvidenceIndex(corpus, config)
                 else:
                     self.index = EvidenceIndex.build(corpus, config)
@@ -106,7 +107,7 @@ class RetrievalSession:
             if clock() >= deadline:
                 raise RetrievalError("retrieval_timeout")
             query = "\n".join((case[:6000], "\n".join(tasks)[:2000]))
-            hits = index.retrieve(query, role, self.config.mode, self.config.top_k)
+            hits = index.retrieve(query, None if self.config.all_specialties else role, self.config.mode, self.config.top_k)
             context = build_context(hits, self.config.context_bytes)
             if clock() >= deadline:
                 raise RetrievalError("retrieval_timeout")
@@ -130,6 +131,7 @@ class RetrievalSession:
     def metadata(self) -> dict:
         return {
             "mode": self.config.mode,
+            **({"all_specialties": True} if self.config.all_specialties else {}),
             "top_k": self.config.top_k,
             "context_byte_limit": self.config.context_bytes,
             "timeout_seconds": self.config.timeout_seconds,

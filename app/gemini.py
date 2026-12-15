@@ -56,6 +56,10 @@ class ModelRequest:
     schema: type[BaseModel]
     timeout: float
     prompt: str = field(repr=False)
+    template_sha256: str | None = None
+    scope: str | None = None
+    max_output_tokens: int | None = None
+    wire_guard: Callable | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -68,6 +72,10 @@ class ModelResponse:
 
 
 Invoker = Callable[[ModelRequest], ModelResponse]
+
+
+class InvocationStopped(RuntimeError):
+    """A supervising request policy has latched a workflow stop."""
 
 
 @dataclass(frozen=True)
@@ -108,18 +116,30 @@ def _reject_json_constant(_: str) -> None:
 
 
 class GeminiTransport:
-    def __init__(self, api_key: SecretStr):
+    def __init__(self, api_key: SecretStr, *, guarded=False):
         self.api_key = api_key
         self.clients = {}
+        self.guarded = guarded
+        self.wire_guard = ContextVar("gemini_request_guard", default=None)
+
+    def _check_wire(self, request):
+        guard = self.wire_guard.get()
+        if guard is None:
+            raise RuntimeError("Guarded Gemini request lacks a reservation.")
+        guard(request)
 
     def __call__(self, request: ModelRequest) -> ModelResponse:
         for name in _PROVIDER_LOGGERS:
             logging.getLogger(name).addFilter(_PROVIDER_FILTER)
         quiet = QUIET_PROVIDER.set(True)
+        binding = self.wire_guard.set(request.wire_guard)
         try:
+            if self.guarded and (request.wire_guard is None or request.max_output_tokens is None):
+                raise RuntimeError("Guarded Gemini request lacks an approved budget.")
             with tracing_context(enabled=False):
                 return self._invoke(request)
         finally:
+            self.wire_guard.reset(binding)
             QUIET_PROVIDER.reset(quiet)
 
     def close(self) -> None:
@@ -135,22 +155,27 @@ class GeminiTransport:
         key = (request.model, request.temperature)
         if key not in self.clients:
             generation = {} if request.temperature is None else {"temperature": request.temperature}
+            client_args = {"follow_redirects": False}
+            if self.guarded:
+                client_args.update(trust_env=False, event_hooks={"request": [self._check_wire]})
             self.clients[key] = ChatGoogleGenerativeAI(
                 model=request.model,
                 api_key=self.api_key,
                 vertexai=False,
                 base_url=GEMINI_API_ORIGIN,
-                client_args={"follow_redirects": False},
+                client_args=client_args,
                 max_retries=1,
                 cache=False,
                 verbose=False,
                 **generation,
             )
         client = self.clients[key].model_copy(update={"timeout": request.timeout})
+        limits = {} if request.max_output_tokens is None else {"max_output_tokens": request.max_output_tokens}
         raw = client.invoke(
             request.prompt,
             response_mime_type="application/json",
             response_json_schema=request.schema.model_json_schema(),
+            **limits,
         )
         try:
             payload = json.loads(
@@ -287,13 +312,16 @@ def _usage_counts(usage: dict | None) -> dict | None:
 class ModelCalls:
     """Perform and account for bounded model calls within one workflow run."""
 
-    def __init__(self, settings: Settings, invoker: Invoker, deadline: float, *, clock=monotonic, sleeper=sleep, jitter=uniform):
+    def __init__(self, settings: Settings, invoker: Invoker, deadline: float, *, clock=monotonic, sleeper=sleep,
+                 jitter=uniform, scope=None, strict_responses=False):
         self.settings = settings
         self.invoker = invoker
         self.deadline = deadline
         self.clock = clock
         self.sleeper = sleeper
         self.jitter = jitter
+        self.scope = scope
+        self.strict_responses = strict_responses
         self.stages = {}
         self.blocked_models = set()
         self.authentication_failed = False
@@ -359,7 +387,8 @@ class ModelCalls:
             timeout = math.floor(min(self.settings.request_timeout, remaining) * 1000) / 1000
             if timeout <= 0:
                 break
-            request = ModelRequest(stage, model, temperature, schema, timeout, prompt)
+            request = ModelRequest(stage, model, temperature, schema, timeout, prompt,
+                                   record["prompt_sha256"], self.scope)
             output, failure, attempt = self._attempt(request, schema, check)
             attempts.append(attempt)
             if failure is None:
@@ -424,8 +453,12 @@ class ModelCalls:
             if isinstance(parsed, SpecialistOutput) and isinstance(response.payload, dict):
                 attempt["specialist_alias_normalized"] = response.payload["specialist"] != parsed.specialist
             output = parsed
+        except InvocationStopped:
+            raise
         except Exception as exc:
             failure = classify_error(exc)
+            if self.strict_responses and failure.code == "validation":
+                raise InvocationStopped("invalid_structured_response") from None
         attempt["reason"] = failure.code if failure else None
         if failure is not None:
             for name in ("provider_reason", "http_status", "transport_reason"):

@@ -21,18 +21,19 @@ from .rag.context import RetrievalConfig
 from .rag.corpus import DEFAULT_CORPUS
 from .rag.index import MODES, IndexConfig
 from .registry import SPECIALIST_REGISTRY
+from .report.workflow import report_agent
 from .schemas import EvidenceSpecialistOutput
 from .specialists.cardiology import cardiology_agent
 from .specialists.gastroenterology import gastroenterology_agent
 from .specialists.general_medicine import general_medicine_agent
 from .specialists.neurology import neurology_agent
 from .specialists.pulmonology import pulmonology_agent
-from .state import PlannerState, RunContext, initial_state
+from .state import PlannerState, RunContext, initial_state, workflow_status
 
 builder = StateGraph(PlannerState, context_schema=RunContext)
 nodes = (
     planner_agent, pulmonology_agent, cardiology_agent, neurology_agent,
-    gastroenterology_agent, general_medicine_agent, consensus_agent, critic_agent,
+    gastroenterology_agent, general_medicine_agent, consensus_agent, critic_agent, report_agent,
 )
 previous = START
 for node in nodes:
@@ -54,18 +55,15 @@ def run_planner(
     consensus: ConsensusConfig | None = None,
     case_id: str | None = None,
     critic: CriticConfig | None = None,
+    report: bool = False,
 ) -> PlannerState:
-    run = RunContext(settings, invoker, execution_id, retrieval, knowledge_graph, consensus, case_id, critic)
+    run = RunContext(settings, invoker, execution_id, retrieval, knowledge_graph, consensus, case_id, critic, report)
     try:
         with tracing_context(enabled=False):
             result = graph.invoke(initial_state(patient_case), context=run)
     finally:
         run.close()
     plan = result["planner_output"]
-    outputs = result["specialist_outputs"]
-    status = "failed"
-    if plan is not None and outputs:
-        status = "complete" if set(plan.selected_specialists) == outputs.keys() else "partial"
     deadline_message = ERROR_MESSAGES["deadline"]
     upstream_deadline = any(stage["reason"] == "deadline" for name, stage in run.stages.items()
                             if name == "planner" or name in SPECIALIST_REGISTRY)
@@ -73,7 +71,7 @@ def run_planner(
         error.endswith(deadline_message) for error in result["errors"]
     ):
         result["errors"].append(deadline_message)
-    result["metadata"] = run.metadata(status, plan)
+    result["metadata"] = run.metadata(workflow_status(result), plan)
     return result
 
 

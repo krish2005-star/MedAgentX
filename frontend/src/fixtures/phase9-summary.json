@@ -1,0 +1,147 @@
+{
+  "experiment_id": "dfff3749175e4bb221e1bb4d66b875130a7d554732cf0e0761f826b4fa20b2e8",
+  "summary": {
+    "B0": {
+      "latency_seconds": {
+        "n": 3,
+        "mean": 0.001353227666792615,
+        "median": 0.001319537999734166,
+        "sd": 8.07011707893238e-05,
+        "p95": 0.001445314999727998
+      },
+      "statuses": [
+        "complete",
+        "complete",
+        "complete"
+      ]
+    },
+    "B1": {
+      "latency_seconds": {
+        "n": 3,
+        "mean": 0.003054307332907532,
+        "median": 0.0030478480002784636,
+        "sd": 9.639445037857115e-05,
+        "p95": 0.0031537689992546802
+      },
+      "statuses": [
+        "complete",
+        "complete",
+        "complete"
+      ]
+    },
+    "B2": {
+      "latency_seconds": {
+        "n": 3,
+        "mean": 0.005041652333602542,
+        "median": 0.004518963000009535,
+        "sd": 0.0010102113804225648,
+        "p95": 0.006206116000612383
+      },
+      "statuses": [
+        "complete",
+        "complete",
+        "complete"
+      ]
+    },
+    "B2m": {
+      "latency_seconds": {
+        "n": 3,
+        "mean": 0.004854030332959762,
+        "median": 0.0032288009988405975,
+        "sd": 0.0028158995486280186,
+        "p95": 0.008105550999971456
+      },
+      "statuses": [
+        "complete",
+        "complete",
+        "complete"
+      ]
+    },
+    "B3": {
+      "latency_seconds": {
+        "n": 3,
+        "mean": 0.0025762189992140825,
+        "median": 0.0026188159990852,
+        "sd": 0.00039963379907765885,
+        "p95": 0.0029528479990403866
+      },
+      "statuses": [
+        "complete",
+        "complete",
+        "complete"
+      ]
+    },
+    "B4": {
+      "latency_seconds": {
+        "n": 3,
+        "mean": 0.004854828334525034,
+        "median": 0.004764367000461789,
+        "sd": 0.000815613188225312,
+        "p95": 0.005711901001632214
+      },
+      "statuses": [
+        "complete",
+        "complete",
+        "complete"
+      ]
+    },
+    "B5": {
+      "latency_seconds": {
+        "n": 3,
+        "mean": 0.006223084999874118,
+        "median": 0.006428317001336836,
+        "sd": 0.0007786855766057437,
+        "p95": 0.006878598998810048
+      },
+      "statuses": [
+        "complete",
+        "complete",
+        "complete"
+      ]
+    },
+    "B6": {
+      "latency_seconds": {
+        "n": 3,
+        "mean": 0.02190533566742185,
+        "median": 0.008811267000055523,
+        "sd": 0.02589994971690989,
+        "p95": 0.051737911000600434
+      },
+      "statuses": [
+        "complete",
+        "complete",
+        "complete"
+      ]
+    },
+    "B7": {
+      "latency_seconds": {
+        "n": 3,
+        "mean": 0.01775192433342454,
+        "median": 0.01265582300038659,
+        "sd": 0.010850743469382444,
+        "p95": 0.030212641000616713
+      },
+      "statuses": [
+        "complete",
+        "complete",
+        "complete"
+      ]
+    },
+    "B8": {
+      "latency_seconds": {
+        "n": 3,
+        "mean": 0.012611161332946116,
+        "median": 0.011570478000066942,
+        "sd": 0.004601022570232755,
+        "p95": 0.01764339199871756
+      },
+      "statuses": [
+        "complete",
+        "complete",
+        "complete"
+      ]
+    }
+  },
+  "dataset_sha256": "455d12086ca0dd5b09394c414038c4b07b1731c40ffd9364fb48b3df6ef92c60",
+  "split": "bundled_development"
+}

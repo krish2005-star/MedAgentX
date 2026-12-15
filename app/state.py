@@ -9,6 +9,7 @@ from .critic.schemas import CriticConfig, CriticOutput
 from .gemini import GeminiTransport, Invoker, ModelCalls, sdk_versions
 from .kg.context import GraphConfig, GraphSession
 from .rag.context import RetrievalConfig, RetrievalSession
+from .report.schemas import ClinicalReport
 from .schemas import PlannerOutput, SpecialistOutput
 
 
@@ -20,6 +21,7 @@ class PlannerState(TypedDict):
     metadata: dict
     consensus_output: NotRequired[ConsensusOutput]
     critic_output: NotRequired[CriticOutput]
+    report: NotRequired[ClinicalReport]
 
 
 def initial_state(patient_case: str) -> PlannerState:
@@ -36,6 +38,14 @@ def valid_case(patient_case: object) -> bool:
     return isinstance(patient_case, str) and bool(patient_case.strip())
 
 
+def workflow_status(state: PlannerState) -> str:
+    plan = state["planner_output"]
+    outputs = state["specialist_outputs"]
+    if plan is None or not outputs:
+        return "failed"
+    return "complete" if set(plan.selected_specialists) == outputs.keys() else "partial"
+
+
 class RunContext:
     def __init__(
         self,
@@ -47,11 +57,14 @@ class RunContext:
         consensus: ConsensusConfig | None = None,
         case_id: str | None = None,
         critic: CriticConfig | None = None,
+        report: bool = False,
+        strict_responses: bool = False,
     ):
         if execution_id is not None and not isinstance(execution_id, UUID):
             raise ValueError("The study execution ID must be a UUID.")
         self.settings = settings
         self.invoker = invoker
+        self.strict_responses = strict_responses
         self.mocked = invoker is not None
         self.execution_id = execution_id
         self.run_id = uuid4()
@@ -68,6 +81,9 @@ class RunContext:
         self.consensus_metadata = None
         self.critic_config = critic if critic is not None else CriticConfig()
         self.critic_metadata = None
+        self.report_enabled = report
+        self.report_metadata = None
+        self.report_review = None
 
     def prepare(self) -> ModelCalls:
         if self.calls is not None:
@@ -82,7 +98,7 @@ class RunContext:
             self.invoker = self.transport
         self.calls = ModelCalls(
             self.settings, self.invoker, self.started + self.settings.run_budget,
-            clock=self.clock, sleeper=sleep,
+            clock=self.clock, sleeper=sleep, scope=self.case_id, strict_responses=self.strict_responses,
         )
         self.calls.stages = self.stages
         return self.calls
@@ -155,4 +171,6 @@ class RunContext:
                 else:
                     status = "available" if available == len(modalities) else "degraded"
                 result["evidence_availability"][role] = {"status": status, **modalities}
+        if self.report_metadata is not None:
+            result["report"] = self.report_metadata
         return result

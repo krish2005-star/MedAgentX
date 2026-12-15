@@ -1,0 +1,99 @@
+# Run the MedAgentX demonstration
+
+Extract the ZIP and open a terminal in the `MedAgentX` folder. Use the three bundled synthetic cases in **Mock** mode. No Gemini account or API key is needed. The demonstration shows the research workflow and uses synthetic assessments for illustration.
+
+## Install the backend
+
+Install **64-bit CPython 3.14** and use a current browser. The demo was prepared with Python 3.14.4 on Linux x86-64. The Python requirements install FastAPI, Uvicorn, LangGraph, Pydantic, NumPy and related libraries. SQLite comes with Python.
+
+On Linux or macOS:
+
+```bash
+python3.14 -m venv .venv
+source .venv/bin/activate
+```
+
+On Windows PowerShell, if the Python launcher is available:
+
+```powershell
+py -3.14 -m venv .venv
+```
+
+On Linux x86-64 with glibc, the ZIP's `demo-wheelhouse` folder lets you install the pinned dependencies without network access:
+
+```bash
+python -m pip install --no-index --only-binary=:all: --require-hashes --find-links demo-wheelhouse -r demo-wheelhouse/requirements-linux-x86_64-cp314.lock
+python -m pip check
+```
+
+For a Git checkout or other platforms, install from the package index. Windows and macOS setup commands are provided for convenience and were not exercised for this release.
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pip check
+```
+
+On Windows, replace `python` in those two commands with `& .\.venv\Scripts\python.exe` when running them in PowerShell.
+
+## Start the two local servers
+
+**Terminal 1 · API**
+
+From the project root with the virtual environment active on Linux or macOS:
+
+```bash
+export MEDAGENTX_API_ENABLE_LIVE=false
+export MEDAGENTX_API_CORS_ORIGINS=http://127.0.0.1:5173
+export GOOGLE_API_KEY= GEMINI_API_KEY=
+python -B -m uvicorn app.api.main:create_app --factory --host 127.0.0.1 --port 8000 --workers 1 --no-proxy-headers --no-access-log
+```
+
+On Windows PowerShell:
+
+```powershell
+$env:MEDAGENTX_API_ENABLE_LIVE = 'false'
+$env:MEDAGENTX_API_CORS_ORIGINS = 'http://127.0.0.1:5173'
+& .\.venv\Scripts\python.exe -B -m uvicorn app.api.main:create_app --factory --host 127.0.0.1 --port 8000 --workers 1 --no-proxy-headers --no-access-log
+```
+
+Keep the API terminal open. [API readiness](http://127.0.0.1:8000/health/ready) should show `ready: true`, `mock: ready`, `live: disabled`, and both evidence artifacts available.
+
+**Terminal 2 · Web app**
+
+The ZIP includes a production frontend. From the project root, use the same Python installation:
+
+```bash
+python3.14 -m http.server 5173 --bind 127.0.0.1 --directory frontend/dist
+```
+
+On Windows PowerShell, use `py -3.14` in place of `python3.14`. From a Git checkout, install Node.js 22 and npm, then build or start the frontend from source. For development on Linux or macOS:
+
+```bash
+cd frontend
+npm ci
+VITE_API_BASE_URL=http://127.0.0.1:8000 npm run dev
+```
+
+In PowerShell, set `$env:VITE_API_BASE_URL = 'http://127.0.0.1:8000'` on its own line before `npm run dev`. `npm ci` installs the pinned frontend dependencies, including React and Vite.
+
+Open [MedAgentX](http://127.0.0.1:5173/). Use the `127.0.0.1` addresses above so they match the API's allowed frontend origin. If either port is occupied, stop its previous local server if it belongs to you. If you must use a different API port, rebuild or run the source frontend with the matching `VITE_API_BASE_URL`.
+
+## Present the demo
+
+1. Open **New Case**, select **Case 002**, choose **Mock** and **Advanced research**, then select **Submit case**.
+2. Show the workflow and specialist assessments. Open **Evidence explorer** for the retrieved documents and the PrimeKG relationships, then show **Consensus** and **Critic** for disagreements, claim verification and refinement.
+3. Export the report in JSON and Markdown. Run **Case 001** and **Case 003** in the same profile for the two other synthetic examples.
+4. Open **Research Laboratory** and show the corrected draft 0.2 offline fixture results. Clinical accuracy and benefit remain unmeasured.
+
+The ZIP includes saved synthetic reports and screenshots in `demo-backup/` for use if you cannot run the demo during the presentation.
+
+## Verify locally
+
+From the project root with the Python environment active:
+
+```bash
+python -m pip check
+python -m pytest -q
+```
+
+Keep pytest in its default offline mode. From `frontend/` with Node.js installed, use `npm test`, `npm run lint`, `npm run check`, and `npm run build` to check a source checkout.

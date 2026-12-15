@@ -1,0 +1,101 @@
+{
+  "api_version": "1",
+  "report_schema_version": "1.0",
+  "execution_modes": [
+    "mock"
+  ],
+  "retrieval_modes": [
+    "none",
+    "text",
+    "graph",
+    "combined"
+  ],
+  "consensus_modes": [
+    "disabled",
+    "deterministic",
+    "single",
+    "adaptive"
+  ],
+  "critic_modes": [
+    "disabled",
+    "deterministic",
+    "cove",
+    "refine"
+  ],
+  "profiles": [
+    {
+      "profile": "basic",
+      "retrieval": "none",
+      "consensus": "disabled",
+      "critic": "disabled",
+      "execution_modes": [
+        "mock"
+      ]
+    },
+    {
+      "profile": "evidence-grounded",
+      "retrieval": "combined",
+      "consensus": "deterministic",
+      "critic": "deterministic",
+      "execution_modes": [
+        "mock"
+      ]
+    },
+    {
+      "profile": "advanced-research",
+      "retrieval": "combined",
+      "consensus": "adaptive",
+      "critic": "refine",
+      "execution_modes": [
+        "mock"
+      ]
+    }
+  ],
+  "critic_requires_consensus": true,
+  "mock_requires_synthetic_case": true,
+  "specialists": [
+    {
+      "id": "Cardiology",
+      "display_name": "Cardiology",
+      "description": "Heart and cardiovascular conditions"
+    },
+    {
+      "id": "Neurology",
+      "display_name": "Neurology",
+      "description": "Brain, nervous system, and neurological conditions"
+    },
+    {
+      "id": "Pulmonology",
+      "display_name": "Pulmonology",
+      "description": "Lungs and respiratory conditions"
+    },
+    {
+      "id": "Gastroenterology",
+      "display_name": "Gastroenterology",
+      "description": "Digestive system and gastrointestinal conditions"
+    },
+    {
+      "id": "GeneralMedicine",
+      "display_name": "General Medicine",
+      "description": "General medical assessment and multi-system conditions"
+    }
+  ],
+  "report_formats": [
+    "json",
+    "markdown"
+  ],
+  "artifacts": {
+    "text": "available",
+    "graph": "available"
+  },
+  "limits": {
+    "max_concurrent_runs": 2,
+    "max_queued_runs": 4,
+    "max_retained_runs": 24,
+    "retention_seconds": 900.0,
+    "max_body_bytes": 32768,
+    "max_case_chars": 8192,
+    "max_model_attempts": 32,
+    "body_timeout_seconds": 10.0
+  }
+}

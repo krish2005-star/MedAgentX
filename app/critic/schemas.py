@@ -18,6 +18,9 @@ Kind = Literal["case_report", "case_observation", "specialist_finding", "hypothe
                "medical_interpretation", "graph_relationship", "risk", "safety_concern",
                "missing_information", "further_assessment", "uncertainty"]
 
+SEMANTIC_KINDS = {"hypothesis", "specialist_finding", "medical_interpretation",
+                  "graph_relationship", "risk", "safety_concern"}
+
 
 @dataclass(frozen=True)
 class CriticConfig:

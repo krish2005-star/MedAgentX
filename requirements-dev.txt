@@ -1,3 +1,2 @@
--r requirements.txt
--r requirements-rag.txt
+-r requirements-api.txt
 pytest==9.2.0

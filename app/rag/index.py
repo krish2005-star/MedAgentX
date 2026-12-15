@@ -8,12 +8,13 @@ from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Literal
+from typing import Literal, get_args
 
 from .corpus import Chunk, Corpus, RetrievalError, chunk_corpus, digest, read_json
 
-Mode = Literal["dense", "sparse", "hybrid"]
-MODES = ("dense", "sparse", "hybrid")
+Mode = Literal["dense", "sparse", "hybrid", "text"]
+MODES = get_args(Mode)
+LEXICAL_MODES = ("text", "sparse")
 EMBEDDING_ID = "tfidf-lsa"
 EMBEDDING_REVISION = "v1"
 DENSE_MIN_COSINE = 0.35
@@ -226,16 +227,16 @@ class EvidenceIndex:
     def _rank(self, scores: list[tuple[int, float]]) -> list[tuple[int, float]]:
         return sorted(scores, key=lambda item: (-item[1], self.chunks[item[0]].evidence_id))
 
-    def retrieve(self, query: str, specialist: str, mode: Mode, top_k: int) -> list[Hit]:
+    def retrieve(self, query: str, specialist: str | None, mode: Mode, top_k: int) -> list[Hit]:
         if mode not in MODES or not 1 <= top_k <= 20:
             raise ValueError("Invalid retrieval mode or top-k.")
-        eligible = [i for i, chunk in enumerate(self.chunks) if specialist in chunk.specialties]
+        eligible = [i for i, chunk in enumerate(self.chunks) if specialist is None or specialist in chunk.specialties]
         tokens = Counter(terms(query))
         if not eligible or not tokens.keys() & self.vocabulary.keys():
             return []
         if mode == "dense":
             ranked = self._dense(tokens, eligible)
-        elif mode == "sparse":
+        elif mode in LEXICAL_MODES:
             ranked = self._sparse(tokens, eligible)
         else:
             fused = Counter()

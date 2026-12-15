@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "current": {
+    "protocol_version": "0.2-draft",
+    "protocol_sha256": "88c81c6c543224e6c110ffe59422d907ea27a80b152b2f86959c2d3236210978",
+    "experiment_id": "95cc8d1fa024400ac9f6662d946046bc20b5af920b106c116bc469f3d8d06f51",
+    "dataset": {
+      "split": "bundled_development",
+      "version": null,
+      "sha256": "455d12086ca0dd5b09394c414038c4b07b1731c40ffd9364fb48b3df6ef92c60"
+    },
+    "execution_mode": "mocked",
+    "configurations": 10,
+    "cases": 3,
+    "workflows_completed": 30,
+    "reports_completed": 30,
+    "mocked_model_invocations": 108,
+    "provider_requests": 0,
+    "source_fingerprints": {
+      "count": 61,
+      "map_sha256": "11b0f4e66321613c2792c3976f0165b94ff732d3db9858e80188ce2f497a7f62"
+    },
+    "replay": {
+      "status": "verified_offline",
+      "report_hashes_matched": 30
+    },
+    "arms": [
+      {
+        "id": "B0",
+        "document_ranking": null,
+        "knowledge_graph": null,
+        "workflows_completed": 3,
+        "reports_completed": 3,
+        "median_workflow_seconds": 0.0016296649992000312
+      },
+      {
+        "id": "B1",
+        "document_ranking": "bm25",
+        "knowledge_graph": null,
+        "workflows_completed": 3,
+        "reports_completed": 3,
+        "median_workflow_seconds": 0.002886494003178086
+      },
+      {
+        "id": "B2",
+        "document_ranking": null,
+        "knowledge_graph": null,
+        "workflows_completed": 3,
+        "reports_completed": 3,
+        "median_workflow_seconds": 0.004739060997962952
+      },
+      {
+        "id": "B2m",
+        "document_ranking": null,
+        "knowledge_graph": null,
+        "workflows_completed": 3,
+        "reports_completed": 3,
+        "median_workflow_seconds": 0.003872469998896122
+      },
+      {
+        "id": "B3",
+        "document_ranking": null,
+        "knowledge_graph": null,
+        "workflows_completed": 3,
+        "reports_completed": 3,
+        "median_workflow_seconds": 0.002858330997696612
+      },
+      {
+        "id": "B4",
+        "document_ranking": "bm25",
+        "knowledge_graph": null,
+        "workflows_completed": 3,
+        "reports_completed": 3,
+        "median_workflow_seconds": 0.004814143001567572
+      },
+      {
+        "id": "B5",
+        "document_ranking": "bm25_tfidf_lsa_rrf",
+        "knowledge_graph": "PrimeKG",
+        "workflows_completed": 3,
+        "reports_completed": 3,
+        "median_workflow_seconds": 0.006435833001887659
+      },
+      {
+        "id": "B6",
+        "document_ranking": "bm25_tfidf_lsa_rrf",
+        "knowledge_graph": "PrimeKG",
+        "workflows_completed": 3,
+        "reports_completed": 3,
+        "median_workflow_seconds": 0.03321719900122844
+      },
+      {
+        "id": "B7",
+        "document_ranking": "bm25_tfidf_lsa_rrf",
+        "knowledge_graph": "PrimeKG",
+        "workflows_completed": 3,
+        "reports_completed": 3,
+        "median_workflow_seconds": 0.010781449000205612
+      },
+      {
+        "id": "B8",
+        "document_ranking": "bm25_tfidf_lsa_rrf",
+        "knowledge_graph": "PrimeKG",
+        "workflows_completed": 3,
+        "reports_completed": 3,
+        "median_workflow_seconds": 0.01132460799999535
+      }
+    ]
+  },
+  "historical_offline": {
+    "protocol_version": "0.1-draft",
+    "protocol_sha256": "61e0a3de0f1726df6b8ea58d6847ca3451d2077ffbc77410033229367679cea8",
+    "experiment_id": "dfff3749175e4bb221e1bb4d66b875130a7d554732cf0e0761f826b4fa20b2e8",
+    "execution_mode": "mocked",
+    "dataset_sha256": "455d12086ca0dd5b09394c414038c4b07b1731c40ffd9364fb48b3df6ef92c60"
+  },
+  "historical_stage_a": {
+    "protocol_version": "0.1-draft",
+    "experiment_id": "454f5a774ceff1ed49ddd8bf560e330e4a861837a9fc7667d3839d5e8ebb3608",
+    "execution_mode": "live",
+    "model": "gemini-3.5-flash-lite",
+    "arm": "B1",
+    "case_id": "case_001",
+    "provider_requests": 1,
+    "report_status": "complete"
+  }
+}

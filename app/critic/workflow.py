@@ -10,8 +10,8 @@ from app.consensus.aggregate import stable_id
 from app.consensus.workflow import input_from_run
 from app.state import RunContext, valid_case
 
-from .claims import SEMANTIC_KINDS, extract_claims, structural_review
-from .schemas import (AnswerBatch, Comparison, CriticInput, CriticOutput, EditBatch, Recheck,
+from .claims import extract_claims, structural_review
+from .schemas import (SEMANTIC_KINDS, AnswerBatch, Comparison, CriticInput, CriticOutput, EditBatch, Recheck,
                       ReviewedConsensus, ReviewedEdit)
 from .verification import (ANSWER_PROMPT, COMPARE_PROMPT, collect_evidence, evidence_payload, pack,
                            plan_questions, require_subset, scope_finding, validate_answers, validate_findings)
@@ -305,4 +305,6 @@ def critic_agent(state, runtime: Runtime[RunContext]):
         else "within_limits",
         "fallback": output.status == "fallback" or output.refinement_validation == "rejected",
     }
+    if run.report_enabled:
+        run.report_review = output.model_copy(deep=True)
     return {"critic_output": output}

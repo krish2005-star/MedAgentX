@@ -1,0 +1,124 @@
+{
+  "api_version": "1",
+  "run_id": "62e8ed76-e5bd-4542-a17c-6a061d2c4c59",
+  "execution_mode": "mock",
+  "configuration": {
+    "profile": "advanced-research",
+    "retrieval": "combined",
+    "consensus": "adaptive",
+    "critic": "refine"
+  },
+  "state": "completed",
+  "submitted_at": "2026-12-13T08:29:59.473991Z",
+  "started_at": "2026-12-13T08:29:59.474319Z",
+  "completed_at": "2026-12-13T08:29:59.518707Z",
+  "expires_at": "2026-12-13T08:44:59.518707Z",
+  "queue_wait_seconds": 0.00030904400045983493,
+  "worker_duration_seconds": 0.04438969299917517,
+  "estimated_max_model_attempts": 25,
+  "report_available": true,
+  "report_status": "complete",
+  "workflow": {
+    "upstream_run_id": "c624bd87-02ff-4e0c-bd5f-915b77b0b36d",
+    "status": "complete",
+    "model_attempt_count": 10,
+    "retry_count": 0,
+    "usage": {
+      "input_tokens": null,
+      "output_tokens": null,
+      "total_tokens": null,
+      "cached_input_tokens": null,
+      "reasoning_tokens": null
+    },
+    "usage_coverage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "cached_input_tokens": 0,
+      "reasoning_tokens": 0
+    },
+    "latency_seconds": 0.039252538999789977,
+    "report_latency_seconds": 0.007423625999763317,
+    "stages": {
+      "planner": {
+        "status": "success",
+        "reason": null,
+        "attempt_count": 1,
+        "retry_count": 0
+      },
+      "Pulmonology": {
+        "status": "skipped",
+        "reason": "not_selected",
+        "attempt_count": 0,
+        "retry_count": 0
+      },
+      "Cardiology": {
+        "status": "success",
+        "reason": null,
+        "attempt_count": 1,
+        "retry_count": 0
+      },
+      "Neurology": {
+        "status": "success",
+        "reason": null,
+        "attempt_count": 1,
+        "retry_count": 0
+      },
+      "Gastroenterology": {
+        "status": "skipped",
+        "reason": "not_selected",
+        "attempt_count": 0,
+        "retry_count": 0
+      },
+      "GeneralMedicine": {
+        "status": "skipped",
+        "reason": "not_selected",
+        "attempt_count": 0,
+        "retry_count": 0
+      },
+      "debate_1_Cardiology": {
+        "status": "success",
+        "reason": null,
+        "attempt_count": 1,
+        "retry_count": 0
+      },
+      "debate_1_Neurology": {
+        "status": "success",
+        "reason": null,
+        "attempt_count": 1,
+        "retry_count": 0
+      },
+      "consensus": {
+        "status": "success",
+        "reason": null,
+        "attempt_count": 1,
+        "retry_count": 0
+      },
+      "critic_answer": {
+        "status": "success",
+        "reason": null,
+        "attempt_count": 1,
+        "retry_count": 0
+      },
+      "critic_compare": {
+        "status": "success",
+        "reason": null,
+        "attempt_count": 1,
+        "retry_count": 0
+      },
+      "critic_refine_1": {
+        "status": "success",
+        "reason": null,
+        "attempt_count": 1,
+        "retry_count": 0
+      },
+      "critic_recheck_1": {
+        "status": "success",
+        "reason": null,
+        "attempt_count": 1,
+        "retry_count": 0
+      }
+    }
+  },
+  "error_code": null
+}

@@ -1,6 +1,6 @@
 import json
 from dataclasses import replace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 import pytest
@@ -66,6 +66,30 @@ def test_chunking_preserves_sections_boundaries_and_overlap():
             assert chunk.specialties == roles
             if number:
                 assert section[number - 1].end_word - chunk.start_word == config.overlap_words
+
+
+@pytest.mark.parametrize("mode,sparse_calls,dense_calls", [
+    ("text", 1, 0), ("sparse", 1, 0), ("dense", 0, 1), ("hybrid", 1, 1),
+])
+def test_retrieval_session_executes_only_configured_rankers(monkeypatch, mode, sparse_calls, dense_calls):
+    sparse = Mock(wraps=EvidenceIndex._sparse)
+    dense = Mock(wraps=EvidenceIndex._dense)
+    monkeypatch.setattr(EvidenceIndex, "_sparse", lambda self, *args: sparse(self, *args))
+    monkeypatch.setattr(EvidenceIndex, "_dense", lambda self, *args: dense(self, *args))
+    session = RetrievalSession(RetrievalConfig(mode=mode))
+    with patch.object(EvidenceIndex, "build", wraps=EvidenceIndex.build) as build:
+        result = session.retrieve("asthma wheezing breathing", [], "Pulmonology")
+    assert result.status == "available"
+    assert (sparse.call_count, dense.call_count, build.call_count) == (sparse_calls, dense_calls, dense_calls)
+    metadata = session.metadata()
+    assert metadata["mode"] == mode
+    assert metadata["rrf_k"] == (RRF_K if mode == "hybrid" else None)
+    corpus = load_corpus()
+    provenance = metadata["provenance"]
+    assert provenance["corpus_sha256"] == corpus.manifest_sha256
+    assert provenance["document_hashes"] == {source.document_id: source.document_sha256 for source in corpus.sources}
+    assert (provenance["embedding_dimensions"] is not None) == bool(dense_calls)
+    assert (provenance["numpy_version"] is not None) == bool(dense_calls)
 
 
 @pytest.mark.parametrize("mode", MODES)
@@ -185,9 +209,10 @@ def test_embedding_failure_reports_unavailable_and_sparse_does_not_embed(monkeyp
     query = "wheezing asthma"
     dense = RetrievalSession(RetrievalConfig(mode="dense"))
     assert dense.retrieve(query, [], "Pulmonology").reason == "embedding_failed"
-    sparse = RetrievalSession(RetrievalConfig(mode="sparse"))
-    assert sparse.retrieve(query, [], "Pulmonology").status == "available"
-    assert sparse.metadata()["provenance"]["embedding_dimensions"] is None
+    for mode in ("text", "sparse"):
+        sparse = RetrievalSession(RetrievalConfig(mode=mode))
+        assert sparse.retrieve(query, [], "Pulmonology").status == "available"
+        assert sparse.metadata()["provenance"]["embedding_dimensions"] is None
     assert svd.call_count == 1
 
 
