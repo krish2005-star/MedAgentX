@@ -223,47 +223,26 @@ def test_untagged_pilot_cannot_bypass_stage_specific_approval(monkeypatch, tmp_p
         live_pilot.run(approval_file, tmp_path / "missing", tmp_path / "ledger.sqlite")
 
 
-def test_stage_a_binds_exact_bundled_input_and_records_retrieval(monkeypatch, tmp_path):
-    import json
-    import sqlite3
+def test_stage_a_binds_exact_input_but_legacy_external_evidence_is_blocked(monkeypatch, tmp_path):
     from app.config import Settings
-    from app.report.demo import _fixture
     from evaluation import live_pilot, stage_a
 
     settings = Settings(planner_model=stage_a.MODEL, api_key="fixture-test-key")
     monkeypatch.setattr(stage_a, "load_settings", lambda: settings)
     monkeypatch.setattr(live_pilot, "load_settings", lambda: settings)
     monkeypatch.setenv("MEDAGENTX_LIVE_PILOT_AUTHORIZATION", live_pilot.AUTHORIZATION)
-    sent = []
 
-    class FakeTransport:
-        def __init__(self, _key):
-            pass
+    def never_open_transport(*args, **kwargs):
+        pytest.fail("Legacy evidence must be blocked before the provider transport is created.")
 
-        def __call__(self, request):
-            sent.append(request.stage)
-            assert request.model == stage_a.MODEL
-            assert "References (JSON array): [" in request.prompt
-            return _fixture(request, "full", ("GeneralMedicine",))
-
-        def close(self):
-            pass
-
-    monkeypatch.setattr(live_pilot, "GeminiTransport", FakeTransport)
+    monkeypatch.setattr(live_pilot, "GeminiTransport", never_open_transport)
     with pytest.raises(ValueError, match="headroom"):
         stage_a.prepare(tmp_path, 398)
     receipt = stage_a.prepare(tmp_path, 0)
     assert receipt["rpm"] == 10
     assert receipt["maximum_requests"] == 3
     ledger = tmp_path / "ledger.sqlite"
-    live_pilot.run(tmp_path / "approval.json", tmp_path / "case.jsonl", ledger,
-                   quota_database=tmp_path / "quota.sqlite")
-    assert sent == ["GeneralMedicine"]
-    assert stage_a.inspect(tmp_path)["reserved_requests"] == 1
-    with sqlite3.connect(ledger) as db:
-        payload = json.loads(db.execute("SELECT payload FROM jobs").fetchone()[0])
-    assert payload["case_id"] == stage_a.CASE_ID
-    assert payload["retrieval_status"] == "available"
-    assert payload["evidence_identifier_status"] == "valid_ids"
-    assert payload["report_validation_status"] == "passed"
-    assert len(payload["provider_attempts"]) == 1
+    with pytest.raises(RuntimeError, match="legacy_evidence_requires_external_processing_review"):
+        live_pilot.run(tmp_path / "approval.json", tmp_path / "case.jsonl", ledger,
+                       quota_database=tmp_path / "quota.sqlite")
+    assert not ledger.exists()

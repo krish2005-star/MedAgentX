@@ -2,7 +2,7 @@ import {expect,test} from '@playwright/test'
 for(const [caseId,profile] of [['case_001','basic'],['case_002','advanced-research'],['case_003','evidence-grounded']]){
   test(`${caseId} runs under ${profile}`,async({page})=>{
     if(caseId==='case_003') await page.setViewportSize({width:390,height:844})
-    await page.goto('/')
+    await page.goto('/research.html')
     await expect(page.getByRole('button',{name:'Backend ready'})).toBeVisible()
     await page.getByRole('button',{name:'New case',exact:true}).last().click()
     await page.getByLabel('Synthetic case').selectOption(caseId)
@@ -50,7 +50,7 @@ test('reports an expired run and allows a new explicit submission without an aut
     }
     await route.continue()
   })
-  await page.goto('/')
+  await page.goto('/research.html')
   await expect(page.getByRole('button',{name:'Backend ready'})).toBeVisible()
   await page.getByRole('button',{name:'New case',exact:true}).last().click()
   await page.getByRole('button',{name:'Configure workflow'}).click()
@@ -76,7 +76,7 @@ test('shows report loading while the completed report is being fetched',async({p
     await route.continue()
   })
   try {
-    await page.goto('/')
+    await page.goto('/research.html')
     await expect(page.getByRole('button',{name:'Backend ready'})).toBeVisible()
     await page.getByRole('button',{name:'New case',exact:true}).last().click()
     await page.getByRole('button',{name:'Configure workflow'}).click()
@@ -98,7 +98,7 @@ for(const outcome of ['partial','validation_failed']){
       if(outcome==='validation_failed')Object.assign(report,{validation_status:'failed',source:'execution_only',validation_errors:['controlled_fixture']})
       await route.fulfill({response,json:report})
     })
-    await page.goto('/')
+    await page.goto('/research.html')
     await expect(page.getByRole('button',{name:'Backend ready'})).toBeVisible()
     await page.getByRole('button',{name:'New case',exact:true}).last().click()
     await page.getByRole('button',{name:'Configure workflow'}).click()

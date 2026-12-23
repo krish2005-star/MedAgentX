@@ -25,3 +25,18 @@ it('opens research diagnostics with the same report identity',()=>{
   expect(html).toContain(report.report_id)
   expect(html).toContain(report.content_sha256)
 })
+
+it('distinguishes prepared and replayed assessments from local generation',()=>{
+  for(const [model,label] of [['offline-prepared-assessment','Prepared synthetic case assessment'],
+    ['offline-historical-replay','Historical response replay']]){
+    const html=renderToStaticMarkup(<Report report={{...report,reproducibility:{...report.reproducibility,
+      model_settings:{...report.reproducibility.model_settings,planner_model:model}}}} run={run}/>)
+    expect(html).toContain(label)
+    expect(html).not.toContain('Local model generation')
+  }
+})
+
+it('makes an empty differential explicit for a validated report',()=>{
+  const html=renderToStaticMarkup(<Report report={{...report,hypothesis_ids:[]}} run={run}/>)
+  expect(html).toContain('No validated differential assessment is available.')
+})

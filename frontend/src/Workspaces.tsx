@@ -1,19 +1,34 @@
 import {useState} from 'react'
-import {ArrowRight, GitBranch} from 'lucide-react'
+import {ArrowRight, GitBranch, Activity, CheckCircle2, Clock, AlertCircle} from 'lucide-react'
 import type {Models} from './api'
 
 export const intakeFields=['Age and demographics','Chief complaint','Symptoms','Duration and severity','Medical history','Medications','Allergies','Vital signs','Additional context'] as const
 export function caseText(fields:Record<string,string>, unknown:string[]) {
   return intakeFields.flatMap(field=>unknown.includes(field)?[`${field}: Unknown`]:fields[field]?.trim()?[`${field}: ${fields[field].trim()}`]:[]).join('\n')
 }
+export function executionLabel(run:Models['RunStatus'],report?:Models['ClinicalReport']) {
+  const model=report?.reproducibility.model_settings?.planner_model
+  if(run.execution_mode==='local')return 'Local model generation'
+  if(run.execution_mode==='live')return 'Gemini generation'
+  if(model==='offline-historical-replay')return 'Historical response replay'
+  if(model==='offline-prepared-assessment')return 'Prepared synthetic case assessment'
+  if(run.workflow?.model_attempt_count===0&&report?.source==='execution_only')return 'Limited deterministic report'
+  return 'Mock demonstration'
+}
+
 export function WorkflowTrace({run,report}:{run:Models['RunStatus'];report?:Models['ClinicalReport']}) {
   const [active,setActive]=useState('')
   const stages=Object.entries(run.workflow?.stages??{})
   const stage=stages.find(([key])=>key===active)
-  return <section className="card"><h2>Agent workflow</h2>
+  return <section className="card recorded-workflow"><div className="section-heading"><div><h2>Agent workflow</h2><p className="muted">Recorded agent outcomes, not simulated progress.</p></div><span className="state-tag">{run.state}</span></div>
+    <p className="pill">{executionLabel(run,report)}</p>
     {report?.planner&&<p><strong>Routing rationale:</strong> {report.planner.routing_rationale}</p>}
-    {stages.length?<><div className="stage-track" aria-label="Recorded workflow stages">{stages.map(([key,entry])=><button key={key} aria-pressed={active===key} onClick={()=>setActive(key)}><GitBranch size={16}/>{key}<span>{entry.status}</span></button>)}</div>
+    {stages.length?<><div className="stage-track" aria-label="Recorded workflow stages">{stages.map(([key,entry])=><button key={key} aria-pressed={active===key} onClick={()=>setActive(key)}><span className="stage-symbol" data-status={entry.status}>{entry.status==='success'?<CheckCircle2 size={20}/>:entry.status==='failed'?<AlertCircle size={20}/>:entry.status==='skipped'?<Clock size={20}/>:<Activity size={20}/>}</span><span className="stage-name">{key}<small>{entry.status} · {entry.attempt_count} attempts</small></span><GitBranch size={16} className="stage-link"/></button>)}</div>
     {stage&&<p role="status">{stage[0]} · {stage[1].status} · {stage[1].attempt_count} attempts · {stage[1].retry_count} retries {stage[1].reason&&`· ${stage[1].reason}`}</p>}</>:<p>Recorded stage outcomes become available when the backend returns them. Job state: {run.state}.</p>}
+    {report&&!report.validation_errors.length&&<div className="processing-summary">
+      <div><strong>Consensus</strong><p>{report.execution.consensus_mode} · {report.execution.consensus_status}</p>{report.execution.consensus_mode==='deterministic'&&<small>Deterministic aggregation · no model call</small>}</div>
+      <div><strong>Critic</strong><p>{report.execution.critic_mode} · {report.execution.critic_status}</p>{report.execution.critic_mode==='deterministic'&&<small>Structural/provenance checks · {report.critic.structural_status} · no semantic verification</small>}</div>
+    </div>}
     {report&&!report.validation_errors.length&&<details><summary>Specialist retrieval and assignment</summary><ul>{report.specialists.filter(role=>role.selected).map(role=><li key={role.specialist}><strong>{role.specialist}</strong> · {role.assigned_tasks?.join('; ')} · {Object.entries(role.evidence_status).map(([key,value])=>`${key}: ${value}`).join(', ')}</li>)}</ul></details>}
   </section>
 }

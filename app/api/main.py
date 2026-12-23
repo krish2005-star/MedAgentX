@@ -72,7 +72,8 @@ def _openapi_page(app: FastAPI) -> str:
     )
 
 
-def create_app(settings: ApiSettings | None = None, *, runner=run_planner) -> FastAPI:
+def create_app(settings: ApiSettings | None = None, *, runner=run_planner, research_retrieval=None,
+               local_patient=None, portal_root: Path | None = None) -> FastAPI:
     """Create the API. Local files and worker threads are initialized in the lifespan."""
     config_valid = True
     if settings is None:
@@ -82,16 +83,27 @@ def create_app(settings: ApiSettings | None = None, *, runner=run_planner) -> Fa
             settings = ApiSettings()
             config_valid = False
 
+    if portal_root is None and (portal_env := os.environ.get("MEDAGENTX_PORTAL_ROOT")):
+        portal_root = Path(portal_env)
+    if portal_root is not None:
+        settings = settings.model_copy(update={"enable_live": False, "enable_patient_demo": False})
+        from .portal.store import Store
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         with TemporaryDirectory(prefix="medagentx-api-") as work:
-            service = WorkflowService(settings, Path(work), config_valid=config_valid, runner=runner)
+            service = WorkflowService(settings, Path(work), config_valid=config_valid, runner=runner,
+                                      research_retrieval=research_retrieval, local_patient=local_patient)
+            if portal_root is not None:
+                app.state.portal = Store(portal_root)
             manager = ExecutionManager(settings.limits(), service.execute)
             app.state.workflow = service
             app.state.manager = manager
             try:
                 yield
             finally:
+                if local_patient is not None:
+                    local_patient.cancel()
                 await asyncio.to_thread(manager.close)
 
     app = FastAPI(title="MedAgentX local research API", version="1.0.0", lifespan=lifespan,
@@ -99,7 +111,10 @@ def create_app(settings: ApiSettings | None = None, *, runner=run_planner) -> Fa
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_credentials=False,
                        allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type"],
                        expose_headers=["Location", "Retry-After", "X-Request-ID"])
-    app.add_middleware(HttpBoundary, settings=settings)
+    app.add_middleware(HttpBoundary, settings=settings, portal=portal_root is not None)
+    if portal_root is not None:
+        from .portal.routes import router
+        app.include_router(router)
 
     @app.exception_handler(ApiProblem)
     async def api_problem_handler(request, problem):
@@ -197,6 +212,15 @@ def create_app(settings: ApiSettings | None = None, *, runner=run_planner) -> Fa
     async def submit_offline_patient(request: Request, response: Response, body: PatientIntake,
                                      replay: bool = False) -> RunStatus:
         submission = app.state.workflow.prepare_offline_patient(body, replay)
+        status = app.state.manager.submit(submission, request.state.request_id)
+        request.state.run_id = str(status.run_id)
+        response.headers["Location"] = f"{RUNS}/{status.run_id}"
+        return status
+
+    @app.post(API_PREFIX + "/patient-assessments/local", status_code=202, tags=["Patient"],
+              responses=_errors(403, 413, 422, 429, 503))
+    async def submit_local_patient(request: Request, response: Response, body: PatientIntake) -> RunStatus:
+        submission = await asyncio.to_thread(app.state.workflow.prepare_local_patient, body)
         status = app.state.manager.submit(submission, request.state.request_id)
         request.state.run_id = str(status.run_id)
         response.headers["Location"] = f"{RUNS}/{status.run_id}"

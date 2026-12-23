@@ -200,7 +200,7 @@ def structural_review(data):
         record("execution_status_mismatch")
     if original.synthesis:
         try:
-            check_synthesis(baseline, original.synthesis)
+            check_synthesis(baseline, original.synthesis, abstain=original.reason == "explicit_abstention")
         except OutputParserException:
             record("invalid_synthesis_reference")
     for issue in baseline.issues:

@@ -103,7 +103,7 @@ def _load_aliases(db, path):
     return file_hash(path), len(aliases)
 
 
-def _ingest(db, path, dataset, aliases, relations):
+def _ingest(db, path, dataset, aliases, relations, provenance=None):
     counts = dict(input_rows=0, invalid_rows=0, filtered_rows=0, duplicate_edges=0,
                   node_name_variants=0, node_index_conflicts=0)
     seen_indexes = set()
@@ -158,12 +158,14 @@ def _ingest(db, path, dataset, aliases, relations):
         "relation_types": [row[0] for row in db.execute("SELECT DISTINCT relation FROM edges ORDER BY relation")],
         "selected_relations": sorted(relations),
     }
+    if provenance is not None:
+        manifest["parent_provenance"] = provenance
     db.execute("INSERT INTO metadata VALUES (?)", (json.dumps(manifest, sort_keys=True),))
     db.commit()
     return manifest
 
 
-def build_graph(csv_path: Path, output: Path, dataset: Dataset, *, aliases=None, relations=()) -> dict:
+def build_graph(csv_path: Path, output: Path, dataset: Dataset, *, aliases=None, relations=(), provenance=None) -> dict:
     seal = output.with_suffix(output.suffix + ".sha256")
     if output.exists() or seal.exists():
         raise GraphError("graph_output_exists")
@@ -173,7 +175,7 @@ def build_graph(csv_path: Path, output: Path, dataset: Dataset, *, aliases=None,
             checksum = Path(directory) / "sha256"
             with closing(sqlite3.connect(artifact)) as db:
                 db.execute("PRAGMA foreign_keys=ON")
-                manifest = _ingest(db, csv_path, dataset, aliases, set(relations))
+                manifest = _ingest(db, csv_path, dataset, aliases, set(relations), provenance)
             sha = file_hash(artifact)
             checksum.write_text(sha + "\n", encoding="ascii")
             # Hard links publish complete files without overwriting an existing artifact.
@@ -222,7 +224,7 @@ class GraphStore:
             self.db.close()
             self.db = None
 
-    def terms(self, phrases, node_types, priorities):
+    def terms(self, phrases, node_types, priorities, *, limit=2):
         keys = sorted(phrases)
         matches = {}
         for i in range(0, len(keys), 200):
@@ -237,7 +239,7 @@ class GraphStore:
                 ORDER BY t.term, t.priority, n.key
             """, (*batch, *node_types, *priorities))
             for term, key, kind, priority in rows:
-                if len(matches.setdefault(term, [])) < 2:
+                if len(matches.setdefault(term, [])) < limit:
                     matches[term].append((key, kind, priority))
         return matches
 
@@ -261,11 +263,15 @@ class GraphStore:
                 return False
         return True
 
-    def neighbors(self, node, relations, direction, limit):
+    def neighbors(self, node, relations, direction, limit, *, target_nodes=()):
         allowed = ", ".join("?" for _ in relations)
         predicate = {"out": "e.source = ?", "in": "e.target = ?", "both": "(e.source = ? OR e.target = ?)"}[direction]
         fields = ", ".join(f"{side}.{field}" for side in ("src", "dst") for field in NODE_FIELDS)
         parameters = (node, node) if direction == "both" else (node,)
+        if target_nodes:
+            targets = ", ".join("?" for _ in target_nodes)
+            predicate = f"({predicate}) AND (CASE WHEN e.source=? THEN e.target ELSE e.source END IN ({targets}))"
+            parameters = (*parameters, node, *target_nodes)
         for row in self.db.execute(f"""
             SELECT e.id, e.relation, e.display, {fields}
             FROM edges e JOIN nodes src ON e.source = src.key JOIN nodes dst ON e.target = dst.key

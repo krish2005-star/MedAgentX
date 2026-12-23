@@ -91,3 +91,25 @@ class EvidenceSpecialistOutput(SpecialistOutput):
     def cited_evidence_ids(self) -> set[str]:
         claims = self.evidence_supported_conditions + self.evidence_supported_findings
         return {identifier for claim in claims for identifier in claim.evidence_ids}
+
+
+class LocalEvidenceSpecialistOutput(EvidenceSpecialistOutput):
+    """Require an explicit structured differential decision for the local candidate."""
+
+    differential_status: Literal["evidence_supported", "tentative", "insufficient"]
+    possible_conditions: list[Nonblank] = Field(max_length=4)
+    supporting_findings: list[Nonblank] = Field(max_length=6)
+    missing_information: list[Nonblank] = Field(max_length=6)
+
+    @model_validator(mode="after")
+    def check_differential(self):
+        if self.differential_status == "insufficient":
+            if self.possible_conditions or self.evidence_supported_conditions or not self.missing_information:
+                raise ValueError("Abstention requires information gaps without proposed conditions.")
+        elif not self.possible_conditions:
+            raise ValueError("A differential requires structured possibilities.")
+        if any(claim.statement not in self.possible_conditions for claim in self.evidence_supported_conditions):
+            raise ValueError("A cited possibility must match a structured differential entry.")
+        if self.differential_status == "evidence_supported" and not self.evidence_supported_conditions:
+            raise ValueError("An evidence-supported differential requires cited support.")
+        return self

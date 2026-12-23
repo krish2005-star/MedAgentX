@@ -5,7 +5,7 @@ import unicodedata
 from collections import defaultdict
 from hashlib import sha256
 
-from app.schemas import EvidenceSpecialistOutput
+from app.schemas import EvidenceSpecialistOutput, LocalEvidenceSpecialistOutput
 
 from .schemas import (AssessmentInput, ConsensusInput, ConsensusOutput, Contribution, EvidenceReference,
                       EvidenceUse, HypothesisContext, Issue, Item)
@@ -25,6 +25,8 @@ def prepare_input(patient_case, plan, outputs, stages, retrieval_stages, graph_s
     registry = {}
     for role in plan.selected_specialists:
         assessment = outputs.get(role)
+        if isinstance(assessment, LocalEvidenceSpecialistOutput):
+            assessment = EvidenceSpecialistOutput.model_validate(assessment.model_dump(exclude={"differential_status"}))
         model_stage = stages.get(role, {})
         evidence_status = {}
         identifiers = []

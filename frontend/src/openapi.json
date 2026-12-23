@@ -498,6 +498,87 @@
         }
       }
     },
+    "/api/v1/patient-assessments/local": {
+      "post": {
+        "tags": [
+          "Patient"
+        ],
+        "summary": "Submit Local Patient",
+        "operationId": "submit_local_patient_api_v1_patient_assessments_local_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientIntake"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStatus"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access or execution mode disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body or case too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid submission or policy combination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Queue full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local configuration or dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/runs/{run_id}/patient-report": {
       "get": {
         "tags": [
@@ -1152,6 +1233,11 @@
       },
       "Capabilities": {
         "properties": {
+          "local_patient_available": {
+            "type": "boolean",
+            "title": "Local Patient Available",
+            "default": false
+          },
           "patient_demo_available": {
             "type": "boolean",
             "title": "Patient Demo Available",
@@ -3261,7 +3347,8 @@
             "type": "string",
             "enum": [
               "mocked",
-              "gemini"
+              "gemini",
+              "local"
             ],
             "title": "Upstream Mode"
           },
@@ -3588,7 +3675,8 @@
             "type": "string",
             "enum": [
               "mock",
-              "live"
+              "live",
+              "local"
             ],
             "title": "Execution Mode"
           },

@@ -136,7 +136,7 @@ class Safety(AgentOutput):
 
 class Reproducibility(AgentOutput):
     upstream_run_id: str | None
-    upstream_mode: Literal["mocked", "gemini"]
+    upstream_mode: Literal["mocked", "gemini", "local"]
     report_latency_seconds: float = Field(ge=0)
     configuration: Literal["deterministic"] = "deterministic"
     added_provider_attempts: Literal[0] = 0

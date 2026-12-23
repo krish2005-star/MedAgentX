@@ -21,12 +21,18 @@ from pydantic import BaseModel, SecretStr, ValidationError
 
 from .config import MODEL_ID_PATTERN, Settings
 from .schemas import SpecialistOutput
+from .local_policy import qualification_reserve, reserve_seconds, stage_limits
 
 Output = TypeVar("Output", bound=BaseModel)
 MAX_BACKOFF_SECONDS = 5
 GEMINI_API_ORIGIN = "https://generativelanguage.googleapis.com"
+FIXED_SAMPLING_MODELS = {"gemini-3.5-flash-lite", "gemini-3.6-flash"}
 QUIET_PROVIDER = ContextVar("quiet_medagentx_provider", default=False)
 FINISH_REASONS = {"STOP", "MAX_TOKENS", "SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII"}
+
+
+def _uses_fixed_sampling(model: str) -> bool:
+    return re.sub(r"-\d{3}$", "", model.lower().rsplit("/", 1)[-1]) in FIXED_SAMPLING_MODELS
 
 
 class _ProviderLogFilter(logging.Filter):
@@ -78,6 +84,10 @@ class InvocationStopped(RuntimeError):
     """A supervising request policy has latched a workflow stop."""
 
 
+class LocalModelError(RuntimeError):
+    """A sanitized failure from the isolated local runtime."""
+
+
 @dataclass(frozen=True)
 class Failure:
     code: str
@@ -101,6 +111,16 @@ ERROR_MESSAGES = {
     "provider_error": "Gemini rejected or could not complete the request.",
     "validation": "Model output did not match the required schema or role.",
     "internal_error": "Agent execution failed unexpectedly.",
+    "local_upstream_unavailable": "The local worker stopped during an earlier stage.",
+    "local_runtime": "The local model worker is unavailable.",
+    "local_integrity": "A local model integrity or accounting check failed.",
+    "local_busy": "A local model worker is already running.",
+    "local_memory": "The local model memory requirement was not met.",
+    "local_isolation": "The local model network isolation requirement was not met.",
+    "local_timeout": "The local model request timed out and the worker was stopped.",
+    "local_cancelled": "The local model assessment was cancelled.",
+    "local_context": "The local model input exceeds its context allowance.",
+    "local_budget": "The local generation workflow budget was exhausted.",
 }
 
 
@@ -152,9 +172,10 @@ class GeminiTransport:
             QUIET_PROVIDER.reset(quiet)
 
     def _invoke(self, request: ModelRequest) -> ModelResponse:
-        key = (request.model, request.temperature)
+        temperature = None if _uses_fixed_sampling(request.model) else request.temperature
+        key = (request.model, temperature)
         if key not in self.clients:
-            generation = {} if request.temperature is None else {"temperature": request.temperature}
+            generation = {} if temperature is None else {"temperature": temperature}
             client_args = {"follow_redirects": False}
             if self.guarded:
                 client_args.update(trust_env=False, event_hooks={"request": [self._check_wire]})
@@ -268,6 +289,8 @@ def _classify_api_error(error: APIError) -> Failure:
 
 
 def classify_error(error: Exception) -> Failure:
+    if isinstance(error, LocalModelError) and str(error).startswith("local_") and str(error) in ERROR_MESSAGES:
+        return Failure(str(error))
     current = error
     transport_failure = None
     for _ in range(6):
@@ -313,7 +336,7 @@ class ModelCalls:
     """Perform and account for bounded model calls within one workflow run."""
 
     def __init__(self, settings: Settings, invoker: Invoker, deadline: float, *, clock=monotonic, sleeper=sleep,
-                 jitter=uniform, scope=None, strict_responses=False):
+                 jitter=uniform, scope=None, strict_responses=False, local=False, optimize_local=False):
         self.settings = settings
         self.invoker = invoker
         self.deadline = deadline
@@ -322,6 +345,9 @@ class ModelCalls:
         self.jitter = jitter
         self.scope = scope
         self.strict_responses = strict_responses
+        self.local = local
+        self.optimize_local = optimize_local
+        self.worker_stopped = False
         self.stages = {}
         self.blocked_models = set()
         self.authentication_failed = False
@@ -347,6 +373,17 @@ class ModelCalls:
         max_attempts = self.settings.max_attempts if attempt_limit is None else min(
             self.settings.max_attempts, attempt_limit,
         )
+        request_timeout = self.settings.request_timeout
+        if self.local:
+            max_attempts = 1
+        if self.optimize_local:
+            if self.worker_stopped:
+                self.skip(stage, "local_upstream_unavailable")
+                return None, "local_upstream_unavailable"
+            qualification = getattr(self.invoker, "qualification", False) is True
+            reserve = qualification_reserve(stage) if qualification else reserve_seconds(stage)
+            deadline = min(deadline, self.deadline - reserve)
+            request_timeout = min(request_timeout, stage_limits(stage, qualification=qualification)[2])
         model = self.settings.model_for(stage)
         if self.authentication_failed:
             self.skip(stage, "authentication")
@@ -356,7 +393,7 @@ class ModelCalls:
             return None, None
         if deadline <= self.clock():
             self.skip(stage, "deadline")
-            return None, None
+            return None, "deadline" if self.optimize_local else None
 
         started = self.clock()
         temperature = None if stage == "planner" else 0.0
@@ -367,6 +404,7 @@ class ModelCalls:
             "generation": {
                 "temperature": temperature,
                 "adapter_temperature": (
+                    0.7 if self.local else None if _uses_fixed_sampling(model) else
                     ChatGoogleGenerativeAI.model_fields["temperature"].default
                     if temperature is None else temperature
                 ),
@@ -384,7 +422,7 @@ class ModelCalls:
             if remaining <= 0:
                 break
             # The integration truncates timeout to integer milliseconds.
-            timeout = math.floor(min(self.settings.request_timeout, remaining) * 1000) / 1000
+            timeout = math.floor(min(request_timeout, remaining) * 1000) / 1000
             if timeout <= 0:
                 break
             request = ModelRequest(stage, model, temperature, schema, timeout, prompt,
@@ -395,6 +433,9 @@ class ModelCalls:
                 reason = None
                 break
             reason = failure.code
+            if self.optimize_local and reason in {"local_timeout", "local_runtime", "local_memory",
+                                                  "local_cancelled", "local_integrity"}:
+                self.worker_stopped = True
             if reason == "authentication":
                 self.authentication_failed = True
             elif reason == "quota_exhausted":
@@ -429,8 +470,10 @@ class ModelCalls:
         }
         output = None
         failure = None
+        returned = False
         try:
             response = self.invoker(request)
+            returned = True
             if not isinstance(response, ModelResponse):
                 raise OutputParserException("Unexpected model response envelope.")
             attempt["usage"] = _usage_counts(response.usage)
@@ -438,7 +481,8 @@ class ModelCalls:
             if (
                 isinstance(candidate, str)
                 and re.fullmatch(MODEL_ID_PATTERN, candidate)
-                and candidate.removeprefix("models/").startswith("gemini-")
+                and (bool(re.fullmatch(r"[a-f0-9]{40}", candidate)) if self.local
+                     else candidate.removeprefix("models/").startswith("gemini-"))
                 and (self.settings.api_key is None or candidate != self.settings.api_key.get_secret_value())
             ):
                 attempt["model_revision"] = candidate
@@ -459,6 +503,9 @@ class ModelCalls:
             failure = classify_error(exc)
             if self.strict_responses and failure.code == "validation":
                 raise InvocationStopped("invalid_structured_response") from None
+        if self.optimize_local:
+            attempt.update(dispatched=getattr(self.invoker, "last_dispatch", None), response_returned=returned,
+                           output_validated=output is not None)
         attempt["reason"] = failure.code if failure else None
         if failure is not None:
             for name in ("provider_reason", "http_status", "transport_reason"):

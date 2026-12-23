@@ -45,10 +45,36 @@ def _original_claims(case):
 
 def _reproducibility(run, latency):
     settings = run.settings.model_dump() if run.settings else {}
+    if run.local_provider and hasattr(run.invoker, "provenance"):
+        settings["local_runtime"] = run.invoker.provenance()
+    if run.optimize_local:
+        from app.local_policy import QUALIFICATION_VERSION, VERSION
+
+        if run.compact_local:
+            from app.local_wire import VERSION as WIRE_VERSION
+
+            settings["local_wire"] = WIRE_VERSION
+        if run.local_constraints:
+            from app.local_constraints import VERSION as CONSTRAINT_VERSION
+
+            settings["reference_constraints"] = CONSTRAINT_VERSION
+        settings["local_policy"] = QUALIFICATION_VERSION if run.local_qualification else VERSION
+        settings["local_stages"] = {name: {
+            "status": stage["status"], "reason": stage["reason"],
+            "differential_status": stage.get("differential_status"),
+            "attempts": [{k: attempt.get(k) for k in ("dispatched", "response_returned", "output_validated")}
+                         for attempt in stage["attempts"]],
+        } for name, stage in run.stages.items()}
     artifacts = {}
     if run.retrieval is not None:
         metadata = run.retrieval.metadata()
         artifacts["text"] = {key: value for key, value in metadata.items() if key != "specialists"}
+        if run.retrieval.config.dense is not None:
+            artifacts["text"]["rankings"] = {
+                role: {**stage["ranking"], **{key: stage[key] for key in
+                       ("latency_seconds", "context_bytes", "retrieved_evidence_ids", "citation_status")}}
+                for role, stage in metadata["specialists"].items() if "ranking" in stage
+            }
     if run.knowledge_graph is not None:
         artifacts["graph"] = {key: value for key, value in run.knowledge_graph.metadata().items()
                               if key != "specialists"}
@@ -61,7 +87,7 @@ def _reproducibility(run, latency):
         for name, stage in run.stages.items() if "prompt_sha256" in stage
     }
     return Reproducibility(
-        upstream_run_id=str(run.run_id), upstream_mode="mocked" if run.mocked else "gemini",
+        upstream_run_id=str(run.run_id), upstream_mode=run.execution_mode,
         model_settings=settings, enabled_modalities=list(artifacts), artifacts=json.loads(json.dumps(artifacts)),
         fingerprints=fingerprints, report_latency_seconds=latency,
     )
@@ -102,7 +128,7 @@ def _participants(state, run, *, include_assessments=True):
             specialist=role, status=stage.get("status", "not_run"), reason=stage.get("reason"),
             selected=role in selected, assigned_tasks=plan.tasks_for(role) if role in selected else [],
             evidence_status=statuses,
-            original_assessment=EvidenceSpecialistOutput.model_validate(assessment.model_dump())
+            original_assessment=EvidenceSpecialistOutput.model_validate(assessment.model_dump(exclude={"differential_status"}))
             if assessment is not None else None,
         ))
     return participants
@@ -348,5 +374,11 @@ def assemble_report(state, run, workflow_status):
 def _finish(base, run, started, status, source, reason):
     # Detach all nested source payloads from mutable workflow state.
     report = ClinicalReport.model_validate(deepcopy({**base, "status": status, "source": source, "source_reason": reason}))
+    if run.local_provider:
+        from .progress import assessment_progress
+
+        report.reproducibility.model_settings["assessment_progress"] = assessment_progress(report)
+        report.content_sha256 = None
+        report = ClinicalReport.model_validate(report)
     report.reproducibility.report_latency_seconds = max(0, run.clock() - started)
     return report

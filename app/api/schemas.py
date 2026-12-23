@@ -15,6 +15,7 @@ REPORT_VERSION = "1.0"
 RetrievalMode = Literal["none", "text", "graph", "combined"]
 RETRIEVAL_MODES = get_args(RetrievalMode)
 ExecutionMode = Literal["mock", "live"]
+RunExecutionMode = Literal["mock", "live", "local"]
 Profile = Literal["basic", "evidence-grounded", "advanced-research"]
 CaseId = Annotated[StrictStr, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")]
 RunState = Literal["queued", "running", "completed", "failed"]
@@ -109,6 +110,7 @@ class ProfileCapability(WorkflowOptions):
 
 
 class Capabilities(Contract):
+    local_patient_available: bool = False
     patient_demo_available: bool = False
     api_version: str = API_VERSION
     report_schema_version: str = REPORT_VERSION
@@ -155,7 +157,7 @@ class WorkflowSummary(Contract):
 class RunStatus(Contract):
     api_version: str = API_VERSION
     run_id: UUID
-    execution_mode: ExecutionMode
+    execution_mode: RunExecutionMode
     configuration: WorkflowOptions
     state: RunState
     submitted_at: datetime

@@ -157,6 +157,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/patient-assessments/local": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Local Patient */
+        post: operations["submit_local_patient_api_v1_patient_assessments_local_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}/patient-report": {
         parameters: {
             query?: never;
@@ -340,6 +357,11 @@ export interface components {
         };
         /** Capabilities */
         Capabilities: {
+            /**
+             * Local Patient Available
+             * @default false
+             */
+            local_patient_available: boolean;
             /**
              * Patient Demo Available
              * @default false
@@ -1072,7 +1094,7 @@ export interface components {
              * Upstream Mode
              * @enum {string}
              */
-            upstream_mode: "mocked" | "gemini";
+            upstream_mode: "mocked" | "gemini" | "local";
             /** Report Latency Seconds */
             report_latency_seconds: number;
             /**
@@ -1191,7 +1213,7 @@ export interface components {
              * Execution Mode
              * @enum {string}
              */
-            execution_mode: "mock" | "live";
+            execution_mode: "mock" | "live" | "local";
             configuration: components["schemas"]["WorkflowOptions"];
             /**
              * State
@@ -1767,6 +1789,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunStatus"];
+                };
+            };
+            /** @description Request body or case too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Invalid submission or policy combination */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Queue full */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Local configuration or dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    submit_local_patient_api_v1_patient_assessments_local_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatientIntake"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunStatus"];
+                };
+            };
+            /** @description Access or execution mode disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Request body or case too large */

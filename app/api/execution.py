@@ -25,6 +25,7 @@ class _Record:
     intake: PatientIntake | None = field(default=None, repr=False)
     patient_notice: str | None = None
     patient_context: tuple[list[str], dict[str, str]] | None = field(default=None, repr=False)
+    on_finish: Callable | None = field(default=None, repr=False)
 
 
 class ExecutionManager:
@@ -62,7 +63,7 @@ class ExecutionManager:
     def _capacity(self):
         return Capacity(running=self._running, queued=len(self._pending), retained=len(self._finished))
 
-    def submit(self, submission: Submission, request_id: UUID) -> RunStatus:
+    def submit(self, submission: Submission, request_id: UUID, *, on_finish=None) -> RunStatus:
         with self._condition:
             self._prune()
             if not self._accepting:
@@ -74,7 +75,7 @@ class ExecutionManager:
                 run_id=run_id, execution_mode=submission.mode, configuration=submission.options, state="queued",
                 submitted_at=datetime.now(timezone.utc), estimated_max_model_attempts=submission.estimated_attempts,
             )
-            self._records[run_id] = _Record(status, request_id, self.clock(), intake=submission.intake)
+            self._records[run_id] = _Record(status, request_id, self.clock(), intake=submission.intake, on_finish=on_finish)
             self._pending[run_id] = submission
             record_event("run_queued", run_id=str(run_id), request_id=str(request_id), mode=submission.mode,
                          **self._capacity().model_dump())
@@ -179,6 +180,19 @@ class ExecutionManager:
             if outcome:
                 record.patient_notice = outcome.patient_notice
                 record.patient_context = outcome.patient_context
+            if record.on_finish:
+                try:
+                    projection = patient_report(report, record.intake, record.status.submitted_at,
+                                                notice=record.patient_notice, local_context=record.patient_context) if report else None
+                    record.on_finish(record.status, report, projection)
+                except Exception:
+                    record.status = record.status.model_copy(update={"state": "failed", "report_available": False,
+                        "report_status": None, "error_code": "report_persistence_failed"})
+                    record.report = None
+                    try:
+                        record.on_finish(record.status, None, None)
+                    except Exception:
+                        pass
             self._running -= 1
             self._finished[run_id] = now + self.limits.retention_seconds
             self._prune()

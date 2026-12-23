@@ -58,10 +58,15 @@ def run_planner(
     report: bool = False,
     guarded_provider: bool = False,
     require_cardiology: bool = False,
+    live_evidence=None,
+    local_provider: bool = False,
+    optimize_local: bool = False,
+    compact_local: bool = False,
 ) -> PlannerState:
     run = RunContext(settings, invoker, execution_id, retrieval, knowledge_graph, consensus, case_id, critic, report,
                      strict_responses=guarded_provider, guarded_provider=guarded_provider,
-                     require_cardiology=require_cardiology)
+                     require_cardiology=require_cardiology, live_evidence=live_evidence, local_provider=local_provider,
+                     optimize_local=optimize_local, compact_local=compact_local)
     try:
         with tracing_context(enabled=False):
             result = graph.invoke(initial_state(patient_case), context=run)

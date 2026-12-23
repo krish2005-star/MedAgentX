@@ -9,6 +9,7 @@ from pydantic import Field, StringConstraints, field_validator, model_validator
 
 from app.schemas import AgentOutput
 
+from .progress import assessment_progress, retrieval_message
 from .schemas import ClinicalReport
 
 INTAKE_LABELS = {
@@ -78,8 +79,102 @@ def safety_warning(text: str, warning_signs: bool | None = None) -> str | None:
     return EMERGENCY if warning_signs or chest_and_breathing(text) else None
 
 
+def graph_reference_description(source):
+    first, second = (source.get(side, {}).get("name") for side in ("source_node", "target_node"))
+    if not first or not second:
+        return None
+    label = {"indication": "indication", "contraindication": "contraindication",
+             "off-label use": "off-label relationship"}.get(source.get("relation"))
+    if label:
+        return f"PrimeKG {label}: {first} and {second}. This graph record requires professional review."
+    return f"PrimeKG association: {first} and {second}. This does not indicate a diagnosis."
+
+
+def patient_text_reference(source):
+    title, url = source.get("title"), source.get("url")
+    if not isinstance(title, str) or not title or not isinstance(url, str):
+        return None
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or not parsed.hostname:
+        return None
+    if parsed.hostname == "medlineplus.gov":
+        title = f"{title} — MedlinePlus, National Library of Medicine"
+    return title, url
+
+
+def consolidated_findings(report: ClinicalReport, references: dict[str, str]) -> list[str]:
+    """Project canonical, active claims; agreement does not establish clinical truth."""
+    summary = report.consensus
+    if report.validation_status != "passed" or summary is None or summary.status not in (
+            "complete", "fallback", "passthrough"):
+        return []
+    roles = list(dict.fromkeys(summary.specialists))
+    method = {"deterministic": "Deterministic aggregation", "single_specialist": "Single-specialist assessment",
+              "llm": "Model-assisted synthesis"}.get(summary.method, "Recorded consensus")
+    lines = [f"{method} ({summary.status}): {', '.join(roles)}."]
+    shared = set(summary.agreement_ids)
+    clinical_shared = False
+    clinical_lines, shared_nonclinical = [], []
+    clinical_kinds = {"hypothesis", "specialist_finding", "medical_interpretation"}
+    for view in report.claims.values():
+        claim = view.original
+        item = report.items.get(claim.item_id)
+        if not view.active or item is None:
+            continue
+        owners = list(dict.fromkeys(part.specialist for part in item.contributions))
+        agreement = item.id in shared and len(owners) > 1
+        if claim.kind not in clinical_kinds:
+            if agreement and item.kind in ("limitation", "missing"):
+                label = "Shared limitation" if item.kind == "limitation" else "Shared information gap"
+                shared_nonclinical.append(f"{label} ({', '.join(owners)}): {claim.text}")
+            continue
+        clinical_shared |= agreement
+        label = "Shared structured specialist claim" if agreement else "Specialist-reported claim"
+        review = (f"Provisional automated evidence verdict: {view.finding.verdict.replace('_', ' ')}."
+                  if view.finding else "Not semantically checked.")
+        if view.edit:
+            review += f" Review disposition: {view.edit.operation.action.replace('_', ' ')}."
+            review += f" Reverification: {view.edit.reverification.replace('_', ' ')}."
+        titles = []
+        for identifier in claim.evidence_ids:
+            evidence = report.evidence.get(identifier)
+            if evidence and evidence.modality == "text":
+                if reference := patient_text_reference(evidence.source):
+                    title, url = reference
+                    references[title] = url
+                    titles.append(title)
+        cited = (" Specialist-cited references: " + "; ".join(dict.fromkeys(titles)) + "."
+                 if titles else "")
+        graph_count = sum(report.evidence[identifier].modality == "graph"
+                          for identifier in set(claim.evidence_ids) if identifier in report.evidence)
+        if graph_count:
+            cited += f" Specialist-cited graph associations: {graph_count}; associations are not diagnoses."
+        clinical_lines.append(f"{label} ({', '.join(owners)}): {claim.text} {review}{cited}")
+    if len(roles) > 1 and not clinical_shared:
+        lines.append("No exact shared structured clinical claim was recorded.")
+    lines.extend(clinical_lines)
+    lines.extend(shared_nonclinical)
+    if report.safety.reported_risks:
+        risk = "; ".join(f"{role}: {level}" for role, level in report.safety.reported_risks.items())
+        lines.append(f"Specialist-reported risk (not clinically verified): {risk}.")
+    open_groups = {}
+    for identifier in report.safety.unresolved_issue_ids:
+        issue = report.issues.get(identifier)
+        if issue is None:
+            continue
+        key = (issue.kind, tuple(sorted(set(issue.specialists))))
+        open_groups[key] = open_groups.get(key, 0) + 1
+    for (kind, owners), count in open_groups.items():
+        caution = (" These flags do not establish a clinical contradiction."
+                   if kind == "potential_disagreement" else " These require review.")
+        lines.append(f"Unresolved review flags: {count} {kind.replace('_', ' ')} flag(s)"
+                     f" ({', '.join(owners)})." + caution)
+    return lines
+
+
 def patient_report(report: ClinicalReport, intake: PatientIntake, assessed_at: datetime, *,
                    notice=None, local_context=None) -> PatientReport:
+    optimized = "local_policy" in report.reproducibility.model_settings
     case_text = intake.case_text()
     warning = safety_warning(case_text, intake.warning_signs)
     if report.safety.highest_reported_concern == "HIGH":
@@ -110,8 +205,8 @@ def patient_report(report: ClinicalReport, intake: PatientIntake, assessed_at: d
         for identifier in cited:
             evidence = report.evidence.get(identifier)
             if evidence and evidence.modality == "text":
-                title, url = evidence.source.get("title"), evidence.source.get("url")
-                if isinstance(title, str) and isinstance(url, str) and urlsplit(url).scheme == "https" and urlsplit(url).hostname:
+                if reference := patient_text_reference(evidence.source):
+                    title, url = reference
                     references[title] = url
                     titles.append(title)
         if titles:
@@ -150,20 +245,48 @@ def patient_report(report: ClinicalReport, intake: PatientIntake, assessed_at: d
         for evidence in report.evidence.values():
             source = evidence.source
             if evidence.modality == "text" and evidence.excerpt:
-                title, url = source.get("title"), source.get("url")
-                if title and url and urlsplit(url).scheme == "https" and title not in seen_sources:
-                    seen_sources.add(title)
-                    references[title] = url
-                    context_lines.append(f"{title}: {evidence.excerpt}")
-            if evidence.modality == "graph":
-                first, second = (source.get(side, {}).get("name") for side in ("source_node", "target_node"))
-                if first and second:
-                    context_lines.append(f"PrimeKG association: {first} and {second}. This does not indicate a diagnosis.")
-        if notice:
+                if reference := patient_text_reference(source):
+                    title, url = reference
+                    if title not in seen_sources:
+                        seen_sources.add(title)
+                        references[title] = url
+                        context_lines.append(f"{title}: {evidence.excerpt}")
+            if (evidence.modality == "graph" and (not optimized or evidence.specialist_claim_ids
+                    or evidence.supporting_claim_ids or evidence.opposing_claim_ids)
+                    and (description := graph_reference_description(source))):
+                context_lines.append(description)
+        if notice and report.reproducibility.upstream_mode != "local":
             status = "Prepared or replayed assessment available for educational review." if not incomplete else status
     summaries = [report.case.planner_summary] if report.case.planner_summary else []
     if local_context is not None:
         summaries = [value for value in (intake.chief_complaint, intake.symptoms, intake.duration) if value]
+    progress = assessment_progress(report)
+    support = report.critic.coverage.verdict_counts
+    evidence_review = []
+    if support.get("insufficient", 0):
+        evidence_review.append(
+            "The review found insufficient evidence for one or more assessed claims. "
+            "A finished review does not confirm those claims."
+        )
+    if optimized and report.critic.coverage.checked == 0 and report.execution.critic_mode != "disabled":
+        evidence_review.append("The assessment did not complete its clinical evidence review.")
+    if support.get("contradicted", 0):
+        evidence_review.append("The automated review found evidence that contradicted one or more checked claims.")
+    if not progress["evidence_support_established_by_model"] and (optimized or progress["retrieval_attempted"]):
+        evidence_review.append("Evidence support has not been established for this assessment.")
+    if report.critic.coverage.unchecked:
+        evidence_review.append("Some claims were not checked. Unchecked claims remain uncertain.")
+    if report.safety.unresolved_issue_ids:
+        evidence_review.append("Clinical questions remain unresolved.")
+    if not context_lines or (progress["evidence_returned"] and not progress["specialist_outputs_validated"]):
+        evidence_intro = retrieval_message(progress)
+    else:
+        evidence_intro = "These sources provide background context. Retrieval does not confirm a diagnosis."
+    consolidated = [status]
+    consolidated.extend(consolidated_findings(report, references))
+    consolidated.append("The possible conditions above are provisional and require clinical review."
+                        if differential else "No validated differential assessment is available.")
+    consolidated.extend(evidence_review)
     sections = {
         "Clinical summary": summaries,
         "History of present illness": [f"{INTAKE_LABELS[key]}: {getattr(intake,key)}"
@@ -172,15 +295,13 @@ def patient_report(report: ClinicalReport, intake: PatientIntake, assessed_at: d
                                      for key in ("conditions", "medications", "allergies", "investigations") if getattr(intake,key)],
         "Possible conditions": differential,
         "Specialist assessments": assessments,
-        "Relevant retrieved medical information": (
-            ["These sources provide background context. Retrieval does not confirm a diagnosis."] + context_lines
-            if context_lines else ["No relevant local evidence was available."]),
+        "Relevant retrieved medical information": [evidence_intro, *context_lines],
         "Missing information": missing,
         "Investigations to discuss": [claim.text for claim in active_claims if claim.kind == "further_assessment"],
         "Recommended next steps": (["Cardiology assessment was unavailable despite reported chest and breathing symptoms."]
                                    if missing_cardiology else [])
                                   + ["Discuss the symptoms, findings and remaining uncertainties with a qualified clinician."],
-        "Consolidated assessment": [status, "The possible conditions above are provisional and require clinical review."],
+        "Consolidated assessment": consolidated,
         "Limitations": ["This research assessment cannot confirm or rule out a diagnosis.",
                         "The development evidence collection covers a limited range of conditions. Knowledge graph relationships show associations."],
     }

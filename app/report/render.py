@@ -51,6 +51,24 @@ def render_markdown(report: ClinicalReport) -> str:
         f"- Original case: {_text(case.original_text or 'Unavailable')}",
         f"- Planner summary: {_text(case.planner_summary or 'Unavailable')}",
     ]
+    if report.reproducibility.upstream_mode == "local":
+        from .progress import assessment_progress
+
+        progress = assessment_progress(report)
+        lines += ["", "## Assessment progress", ""]
+        lines.extend(f"- {_label(key)}: {str(value).lower()}" for key, value in progress.items())
+        lines += ["", "## Routing details", ""]
+    local_stages = report.reproducibility.model_settings.get("local_stages", {})
+    if local_stages:
+        lines += ["", "## Local stage outcomes", ""]
+        for stage, record in local_stages.items():
+            attempts = record["attempts"]
+            dispatches = ("unavailable" if any(attempt["dispatched"] is None for attempt in attempts)
+                          else str(sum(attempt["dispatched"] for attempt in attempts)))
+            returned = sum(attempt["response_returned"] is True for attempt in attempts)
+            validated = sum(attempt["output_validated"] is True for attempt in attempts)
+            lines.append(f"- {_text(stage)} · {_label(record['status'])} · {_label(record['reason'])} · "
+                         f"{dispatches} dispatched, {returned} returned, {validated} validated")
     if report.planner:
         lines += [
             f"- Complexity: {_text(report.planner.complexity)}",

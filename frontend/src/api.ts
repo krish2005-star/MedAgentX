@@ -62,6 +62,8 @@ export const api={
       {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json()),
   submitPatient:async(data:Models['PatientIntake'])=>decode('RunStatus',await
     (await request('/api/v1/patient-assessments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json()),
+  submitLocalPatient:async(data:Models['PatientIntake'])=>decode('RunStatus',await
+    (await request('/api/v1/patient-assessments/local',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json()),
   patientReport:(id:string,signal?:AbortSignal)=>get(path(id)+'/patient-report','PatientReport',signal),
   patientPDF:async(id:string)=>(await request(path(id)+'/patient-report/pdf')).blob(),
   submit:async(data:Models['RunRequest'])=>decode('RunStatus',parse(await (await request(runs,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).text())),

@@ -1,18 +1,26 @@
 """Construct bounded, per-specialist evidence and safe execution metadata."""
 
+from __future__ import annotations
+
 import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic
+from typing import TYPE_CHECKING
 
 from .corpus import DEFAULT_CORPUS, RetrievalError, load_corpus
 from .index import BM25_B, BM25_K1, DENSE_MIN_COSINE, LEXICAL_MODES, MODES, RRF_K, EvidenceIndex, Hit, IndexConfig, Mode
 
+if TYPE_CHECKING:
+    from .bge import DenseConfig
+
+BGE_MODES = {"bge_dense", "bge_hybrid"}
+
 
 @dataclass(frozen=True)
 class RetrievalConfig:
-    mode: Mode = "hybrid"
+    mode: Mode | str = "hybrid"
     corpus_path: Path = DEFAULT_CORPUS
     index_path: Path | None = None
     index_config: IndexConfig = IndexConfig()
@@ -20,10 +28,15 @@ class RetrievalConfig:
     context_bytes: int = 1800
     timeout_seconds: float = 5
     all_specialties: bool = False
+    dense: DenseConfig | None = None
 
     def __post_init__(self):
-        if self.mode not in MODES or type(self.top_k) is not int or not 1 <= self.top_k <= 20:
+        if self.mode not in set(MODES) | BGE_MODES or type(self.top_k) is not int or not 1 <= self.top_k <= 20:
             raise ValueError("Invalid retrieval mode or top-k.")
+        if (self.mode in BGE_MODES) != (self.dense is not None) or (
+            self.dense is not None and (self.index_path is None or self.index_path.suffix != ".sqlite")
+        ):
+            raise ValueError("BGE requires an explicit local text and dense artifact.")
         if type(self.context_bytes) is not int or not 2 <= self.context_bytes <= 16_384:
             raise ValueError("Invalid evidence-context byte limit.")
         if not math.isfinite(self.timeout_seconds) or not 0 < self.timeout_seconds <= 60:
@@ -70,12 +83,26 @@ class RetrievalSession:
         self.index_error = None
         self.provenance = {}
         self.stages = {}
+        self.excerpts_by_role = {}
 
     def get_index(self) -> EvidenceIndex:
         if self.index_error is not None:
             raise RetrievalError(self.index_error)
         if self.index is None:
             try:
+                if self.config.index_path is not None and self.config.index_path.suffix == ".sqlite":
+                    from .persistent import PersistentTextIndex
+
+                    if self.config.mode not in set(LEXICAL_MODES) | BGE_MODES:
+                        raise RetrievalError("persistent_index_requires_lexical_mode")
+                    self.index = PersistentTextIndex(self.config.index_path)
+                    if self.index.manifest["chunking"] not in ("section", "paragraph"):
+                        raise RetrievalError("persistent_chunking_requires_context_preservation")
+                    if self.config.dense is not None:
+                        from .bge import DenseIndex
+
+                        self.index = DenseIndex(self.index, self.config.dense)
+                    return self.index
                 corpus = load_corpus(self.config.corpus_path)
                 self.provenance = {
                     "corpus_version": corpus.version,
@@ -107,7 +134,15 @@ class RetrievalSession:
             if clock() >= deadline:
                 raise RetrievalError("retrieval_timeout")
             query = "\n".join((case[:6000], "\n".join(tasks)[:2000]))
-            hits = index.retrieve(query, None if self.config.all_specialties else role, self.config.mode, self.config.top_k)
+            role_filter = None if self.config.all_specialties else role
+            if self.config.dense is not None:
+                hits = index.retrieve(query, role_filter, self.config.mode, self.config.top_k,
+                                      timeout=max(0, deadline - clock()), expired=lambda: clock() >= deadline)
+            elif self.config.index_path is not None and self.config.index_path.suffix == ".sqlite":
+                hits = index.retrieve(query, role_filter, self.config.mode, self.config.top_k,
+                                      expired=lambda: clock() >= deadline)
+            else:
+                hits = index.retrieve(query, role_filter, self.config.mode, self.config.top_k)
             context = build_context(hits, self.config.context_bytes)
             if clock() >= deadline:
                 raise RetrievalError("retrieval_timeout")
@@ -116,6 +151,8 @@ class RetrievalSession:
         measured = EvidenceContext(
             context.status, context.payload, context.hits, context.reason, clock() - started,
         )
+        self.excerpts_by_role = {**self.excerpts_by_role,
+                                 role: {hit.chunk.evidence_id: hit.chunk.text for hit in measured.hits}}
         self.stages[role] = {
             "status": measured.status,
             "reason": measured.reason,
@@ -126,7 +163,13 @@ class RetrievalSession:
             "sources": [hit.chunk.reference() for hit in context.hits],
             "citation_status": "no_assessment",
         }
+        if self.config.dense is not None and measured.status != "unavailable":
+            self.stages[role]["ranking"] = self.index.last_ranking
         return measured
+
+    def close(self):
+        if self.config.dense is not None and hasattr(self.index, "close"):
+            self.index.close()
 
     def metadata(self) -> dict:
         return {
@@ -137,8 +180,9 @@ class RetrievalSession:
             "timeout_seconds": self.config.timeout_seconds,
             "index_config": self.config.index_config.manifest(),
             "bm25": {"k1": BM25_K1, "b": BM25_B},
-            "dense_min_cosine": DENSE_MIN_COSINE,
-            "rrf_k": RRF_K if self.config.mode == "hybrid" else None,
+            "dense_min_cosine": self.config.dense.min_cosine if self.config.dense else DENSE_MIN_COSINE,
+            "rrf_k": (self.config.dense.rrf_k if self.config.mode == "bge_hybrid"
+                      else RRF_K if self.config.mode == "hybrid" else None),
             "reranker": None,
             "index_artifact_sha256": self.index.artifact_sha256 if self.index is not None else None,
             "provenance": self.index.provenance() if self.index is not None else self.provenance,

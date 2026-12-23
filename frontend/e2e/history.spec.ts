@@ -1,7 +1,7 @@
 import {expect,test} from '@playwright/test'
 test('workspace navigation, recorded stages, history, comparison and clone',async({page})=>{
   const snapshot=async(name:string)=>{if(process.env.MEDAGENTX_SCREENSHOT_DIR)await page.screenshot({path:`${process.env.MEDAGENTX_SCREENSHOT_DIR}/${name}.png`,fullPage:true})}
-  await page.goto('/')
+  await page.goto('/research.html')
   await expect(page.getByRole('button',{name:'Backend ready'})).toBeVisible()
   await snapshot('overview')
   await page.getByRole('navigation',{name:'Workspace',exact:true}).getByRole('button',{name:'New Case'}).click()
@@ -63,7 +63,7 @@ test('workspace navigation, recorded stages, history, comparison and clone',asyn
 
 test('mobile keyboard navigation and accessible form labels',async({page})=>{
   await page.setViewportSize({width:390,height:844})
-  await page.goto('/')
+  await page.goto('/research.html')
   await expect(page.getByRole('button',{name:'Backend ready'})).toBeVisible()
   const link=page.getByRole('navigation',{name:'Workspace',exact:true}).getByRole('button',{name:'New Case'})
   await link.focus()
@@ -75,7 +75,7 @@ test('mobile keyboard navigation and accessible form labels',async({page})=>{
 })
 
 test('shows corrected offline research results separately from historical and pending evaluations', async ({page}) => {
-  await page.goto('/')
+  await page.goto('/research.html')
   await expect(page.getByRole('button', {name: 'Backend ready'})).toBeVisible()
   await page.getByRole('button', {name: 'Research Workspace'}).click()
   await page.getByRole('button', {name: 'Laboratory', exact: true}).click()

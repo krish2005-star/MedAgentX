@@ -4,11 +4,48 @@ from langchain_core.exceptions import OutputParserException
 
 from ..config import ConfigurationError
 from ..gemini import ERROR_MESSAGES
+from ..local_wire import COMPACT_SPECIALIST_PROMPT, CompactSpecialistOutput
+from ..local_constraints import specialist_schema
 from ..prompts import GRAPH_EVIDENCE_PROMPT, RAG_EVIDENCE_PROMPT
-from ..schemas import EvidenceSpecialistOutput, SpecialistOutput
+from ..schemas import EvidenceSpecialistOutput, LocalEvidenceSpecialistOutput, SpecialistOutput
 from ..state import PlannerState, RunContext, valid_case
 
 EVIDENCE_ID_PATTERN = re.compile(r"\b(?:ev|kg)-[a-f0-9]{24}\b")
+
+
+def validate_assessment(output, specialist, allowed_ids, evidence_stages):
+    if isinstance(output, CompactSpecialistOutput):
+        try:
+            output = output.canonical()
+        except ValueError as error:
+            raise OutputParserException("Compact specialist response could not be mapped.") from error
+    if output.specialist != specialist:
+        raise OutputParserException("The response identifies a different specialist.")
+    if isinstance(output, EvidenceSpecialistOutput):
+        cited = output.cited_evidence_ids() | set(EVIDENCE_ID_PATTERN.findall(output.model_dump_json()))
+        invalid = cited - allowed_ids
+        if invalid:
+            namespaces = {identifier.partition("-")[0] for identifier in invalid} & evidence_stages.keys()
+            for namespace, stage in evidence_stages.items():
+                if not namespaces or namespace in namespaces:
+                    stage["citation_status"] = "invalid_citation"
+            raise OutputParserException("The response cites evidence absent from its context.")
+    return output
+
+
+LOCAL_DIFFERENTIAL_PROMPT = """
+Use concise narrative and structured fields consistently. Put each proposed explanation
+in possible_conditions only as a provisional possibility. Set differential_status to
+evidence_supported only if there is a scoped evidence-supported statement for a
+possibility. Use exactly the same wording in possible_conditions and the cited
+statement for supported possibilities. Use tentative for clinical uncertainty, and insufficient if no defensible
+differential can be offered. For insufficient use empty possible_conditions and
+evidence_supported_conditions, explain the uncertainty, and identify missing information.
+Populate supporting_findings only with recorded observations and preserve negation.
+Graph direction describes a general association. Omit irrelevant or weak graph citations,
+and never convert a symptom association into a patient diagnosis. Retain relevant risk
+and missing information. Do not invent observations.
+"""
 
 
 def assess_specialty(state: PlannerState, specialist: str, template: str, run: RunContext | None) -> dict:
@@ -30,18 +67,8 @@ def assess_specialty(state: PlannerState, specialist: str, template: str, run: R
     allowed_ids = set()
     evidence_stages = {}
 
-    def check_output(output: SpecialistOutput) -> None:
-        if output.specialist != specialist:
-            raise OutputParserException("The response identifies a different specialist.")
-        if isinstance(output, EvidenceSpecialistOutput):
-            cited = output.cited_evidence_ids() | set(EVIDENCE_ID_PATTERN.findall(output.model_dump_json()))
-            invalid = cited - allowed_ids
-            if invalid:
-                namespaces = {identifier.partition("-")[0] for identifier in invalid} & evidence_stages.keys()
-                for namespace, stage in evidence_stages.items():
-                    if not namespaces or namespace in namespaces:
-                        stage["citation_status"] = "invalid_citation"
-                raise OutputParserException("The response cites evidence absent from its context.")
+    def check_output(output: SpecialistOutput | CompactSpecialistOutput) -> None:
+        validate_assessment(output, specialist, allowed_ids, evidence_stages)
 
     update = {}
     output = None
@@ -85,9 +112,19 @@ def assess_specialty(state: PlannerState, specialist: str, template: str, run: R
                     fields.update(graph_status=evidence.status, graph_json=evidence.payload)
                     template += GRAPH_EVIDENCE_PROMPT
                     schema = EvidenceSpecialistOutput
+                if run.compact_local:
+                    schema = specialist_schema(specialist, allowed_ids) if run.local_constraints else CompactSpecialistOutput
+                    template += COMPACT_SPECIALIST_PROMPT
+                elif run.optimize_local:
+                    schema = LocalEvidenceSpecialistOutput
+                    template += LOCAL_DIFFERENTIAL_PROMPT
                 prompt = template.format(**fields)
                 output, reason = calls.invoke(specialist, prompt, template, schema, check_output)
                 error = ERROR_MESSAGES[reason] if reason else None
+                if isinstance(output, CompactSpecialistOutput):
+                    output = output.canonical()
+                if isinstance(output, LocalEvidenceSpecialistOutput):
+                    calls.stages[specialist]["differential_status"] = output.differential_status
                 if isinstance(output, EvidenceSpecialistOutput):
                     all_cited = output.cited_evidence_ids()
                     for namespace, stage in evidence_stages.items():

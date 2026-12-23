@@ -11,9 +11,12 @@ from time import monotonic
 
 from app.registry import SPECIALIST_REGISTRY
 
+from .clinical_retrieval import REVISION, rank_evidence
+from .expansion import CANDIDATE_VERSION
 from .linking import EXCLUDED_SEEDS, RULE_VERSION, link
 from .store import GraphError, GraphStore
 
+CLINICAL_VERSIONS = {CANDIDATE_VERSION, "2.1-medagentx-clinical-v2"}
 CLINICAL_NODES = ("disease", "effect/phenotype", "drug", "anatomy")
 CLINICAL_RELATIONS = ("disease_phenotype_positive", "disease_phenotype_negative", "disease_disease",
                       "indication", "contraindication", "off-label use")
@@ -42,6 +45,7 @@ class GraphConfig:
     phrase_words: int = 6
     aliases: bool = True
     synonyms: bool = True
+    clinical_ranking: bool = False
 
     def __post_init__(self):
         for value, low, high in (
@@ -57,7 +61,7 @@ class GraphConfig:
         for labels in (self.relations, self.seed_types):
             if len(labels) > 30 or any(not re.fullmatch(r"[a-z][a-z0-9_ /-]{0,63}", label) for label in labels):
                 raise ValueError("Invalid graph filter.")
-        if not self.seed_types or type(self.aliases) is not bool or type(self.synonyms) is not bool:
+        if not self.seed_types or type(self.aliases) is not bool or type(self.synonyms) is not bool or type(self.clinical_ranking) is not bool:
             raise ValueError("Invalid entity linking configuration.")
 
 
@@ -147,6 +151,7 @@ class GraphSession:
         deadline = min(run_deadline, start + self.config.timeout_seconds)
         mentions, resolved, seeds, candidates = [], [], [], []
         visited_count = 0
+        ranked, disambiguated = False, {}
         relations = self.config.relations or (*CLINICAL_RELATIONS, *ROLE_RELATIONS[role])
 
         def check_deadline():
@@ -157,19 +162,28 @@ class GraphSession:
             check_deadline()
             store = self.get_store()
             check_deadline()
+            ranked = self.config.clinical_ranking or store.manifest["dataset"]["version"] in CLINICAL_VERSIONS
             mentions = link(store, case, tasks, self.config.seed_types, phrase_words=self.config.phrase_words,
-                            aliases=self.config.aliases, synonyms=self.config.synonyms)
-            resolved = store.resolutions(key for mention in mentions for key in mention.node_ids)
-            check_deadline()
-            eligible = [mention for mention in mentions if not mention.ambiguous and mention.status not in EXCLUDED_SEEDS]
-            # Favor entities from assigned tasks, then directly reported observations.
-            eligible.sort(key=lambda mention: (mention.origin != "task", mention.status != "reported_present"))
-            seeds = list(dict.fromkeys(mention.node_ids[0] for mention in eligible))[:self.config.max_seeds]
-            if seeds:
-                candidates, visited_count = bounded_neighborhood(store, seeds, self.config, relations, check_deadline)
-                result = pack_graph(candidates, self.config.context_bytes, store.manifest["dataset"])
+                            aliases=self.config.aliases, synonyms=self.config.synonyms, scoped=ranked)
+            if ranked:
+                candidates, visited_count, seeds, node_map, disambiguated = rank_evidence(
+                    store, mentions, self.config, relations, role, check_deadline)
+                resolved = list(node_map.values())
+                result = (pack_graph(candidates, self.config.context_bytes, store.manifest["dataset"])
+                          if candidates else GraphContext("insufficient", reason=(
+                              "graph_no_relevant_clinical_edges" if seeds else "graph_no_unambiguous_seeds")))
             else:
-                result = GraphContext("insufficient", reason="graph_no_unambiguous_seeds")
+                resolved = store.resolutions(key for mention in mentions for key in mention.node_ids)
+                check_deadline()
+                eligible = [mention for mention in mentions if not mention.ambiguous and mention.status not in EXCLUDED_SEEDS]
+                # Favor entities from assigned tasks, then directly reported observations.
+                eligible.sort(key=lambda mention: (mention.origin != "task", mention.status != "reported_present"))
+                seeds = list(dict.fromkeys(mention.node_ids[0] for mention in eligible))[:self.config.max_seeds]
+                if seeds:
+                    candidates, visited_count = bounded_neighborhood(store, seeds, self.config, relations, check_deadline)
+                    result = pack_graph(candidates, self.config.context_bytes, store.manifest["dataset"])
+                else:
+                    result = GraphContext("insufficient", reason="graph_no_unambiguous_seeds")
             check_deadline()
         except (GraphError, sqlite3.Error) as exc:
             result = GraphContext("unavailable", reason=str(exc) if isinstance(exc, GraphError) else "graph_lookup_failed")
@@ -185,13 +199,21 @@ class GraphSession:
             "traversal_depth": max((edge["hop"] for edge in candidates), default=0),
             "sources": list(result.edges), "citation_status": "no_assessment",
         }
+        if ranked:
+            stage.update(retrieval_revision=REVISION, disambiguated_nodes=list(disambiguated.values()))
         self.stages[role] = stage
         return result
 
     def metadata(self):
         config = asdict(self.config)
         config.pop("artifact_path")
+        if not config["clinical_ranking"]:
+            config.pop("clinical_ranking")
+        ranked = self.config.clinical_ranking or (
+            self.store is not None and self.store.manifest["dataset"]["version"] in CLINICAL_VERSIONS
+        )
         return {
             "settings": config, "linking_revision": RULE_VERSION, "sqlite_runtime_version": sqlite3.sqlite_version,
+            **({"ranking_revision": REVISION} if ranked else {}),
             "provenance": self.store.manifest if self.store else None, "specialists": self.stages,
         }

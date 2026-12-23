@@ -19,18 +19,18 @@ from app.rag.corpus import RetrievalError, load_corpus
 from app.registry import SPECIALIST_REGISTRY
 from app.report.demo import SYNTHETIC_ROUTES, demo_graph, synthetic_invoker
 from app.report.schemas import ClinicalReport
-from app.report.patient import PatientIntake, chest_and_breathing
+from app.report.patient import PatientIntake, chest_and_breathing, graph_reference_description
 from app.report.patient_demo import LIMITED_NOTICE, PREPARED_NOTICE, REPLAY_NOTICE, match_case, prepared_invoker, replay_case
 
 from .config import ApiSettings
 from .errors import ApiProblem
-from .schemas import (PROFILES, ArtifactAvailability, Capabilities, ExecutionMode, ProfileCapability, Readiness, RunRequest,
+from .schemas import (PROFILES, ArtifactAvailability, Capabilities, ExecutionMode, ProfileCapability, Readiness, RunExecutionMode, RunRequest,
                       SampleCase, Specialist, StageSummary, WorkflowOptions, WorkflowSummary)
 
 
 @dataclass(frozen=True)
 class Submission:
-    mode: ExecutionMode
+    mode: RunExecutionMode
     options: WorkflowOptions
     estimated_attempts: int
     patient_case: str = field(repr=False)
@@ -67,10 +67,15 @@ def specialists() -> list[Specialist]:
 
 
 class WorkflowService:
-    def __init__(self, settings: ApiSettings, work: Path, *, config_valid: bool, runner: Callable = run_planner):
+    def __init__(self, settings: ApiSettings, work: Path, *, config_valid: bool, runner: Callable = run_planner,
+                 research_retrieval: RetrievalConfig | None = None, local_patient=None):
+        if research_retrieval is not None and research_retrieval.dense is None:
+            raise ValueError("Research retrieval requires an explicit dense candidate.")
         self.settings = settings
         self.config_valid = config_valid
         self.runner = runner
+        self.research_retrieval = research_retrieval
+        self.local_patient = local_patient if config_valid else None
         self.samples = {}
         self.text_path = None
         self.numpy_ready = False
@@ -158,34 +163,65 @@ class WorkflowService:
             if self._allowed(options) and options.retrieval in retrieval:
                 supported = [
                     mode for mode in modes if self._estimate(options, mode) <= self.settings.max_model_attempts
+                    and (mode != "live" or options.retrieval == "none")
                 ]
                 if supported:
                     profiles.append(ProfileCapability(**options.model_dump(), execution_modes=supported))
         return Capabilities(
+            local_patient_available=self.local_patient_available(),
             patient_demo_available=bool(self.patient_settings()),
             execution_modes=modes, retrieval_modes=retrieval, consensus_modes=list(self.settings.allowed_consensus),
             critic_modes=list(self.settings.allowed_critic), profiles=profiles,
             specialists=specialists(), artifacts=ready.artifacts, limits=self.settings.limits(),
         )
 
+    def local_patient_available(self):
+        if self.local_patient is None:
+            return False
+        try:
+            options, estimate = self.local_patient.configuration()
+            return self._allowed(options) and estimate <= self.settings.max_model_attempts
+        except (OSError, TypeError, ValueError):
+            return False
+
+    def prepare_local_patient(self, intake: PatientIntake):
+        if not self.local_patient_available():
+            raise ApiProblem(503, "local_patient_disabled", "An approved local synthetic assessment is unavailable.")
+        case = intake.case_text()
+        if len(case) > self.settings.max_case_chars:
+            raise ApiProblem(413, "case_too_large", "The case description exceeds the server size limit.")
+        try:
+            approval = self.local_patient.validate(intake)
+            options, estimate = self.local_patient.approved_configuration(approval)
+        except (OSError, TypeError, ValueError):
+            raise ApiProblem(403, "local_case_not_authorized", "This synthetic case is not authorized.") from None
+        if not self._allowed(options) or estimate > self.settings.max_model_attempts:
+            raise ApiProblem(503, "local_patient_disabled", "An approved local synthetic assessment is unavailable.")
+        return Submission("local", options, estimate, case, intake=intake)
+
     def patient_settings(self):
         if (not self.settings.enable_patient_demo or self.live_settings is None
                 or not self._allowed(PROFILES["advanced-research"])
                 or self._missing_artifact(PROFILES["advanced-research"], self.artifacts())):
             return None
-        from .patient_live import CEILING, PILOT_MODEL
+        from .patient_live import CEILING, PILOT_MODEL, configured_evidence
 
         if (self.settings.max_model_attempts < CEILING or self.live_settings.planner_model != PILOT_MODEL
-                or self.live_settings.model_for("Cardiology") != PILOT_MODEL):
+                or self.live_settings.model_for("Cardiology") != PILOT_MODEL or not configured_evidence()):
             return None
         return self.live_settings.model_copy(update={"max_attempts": 1,
-                                                     "request_timeout": min(self.live_settings.request_timeout, 60)})
+                                                     "request_timeout": min(self.live_settings.request_timeout, 60),
+                                                     "run_budget": min(self.live_settings.run_budget, 180)})
 
     def patient_approval(self, case_text):
-        from .patient_live import assets_for, load_approval
+        from .patient_live import configured_evidence, load_approval
 
         try:
-            return load_approval(case_text, assets_for(self.text_path, self.graph_config.artifact_path))
+            directory = configured_evidence()
+            if directory is None:
+                raise ValueError("Patient evidence policy is unavailable.")
+            approval, approval_hash = load_approval(case_text, directory)
+            return approval, approval_hash, directory
         except (OSError, ValueError, RuntimeError):
             raise ApiProblem(403, "patient_case_not_authorized",
                              "This synthetic case does not have a current live authorization.") from None
@@ -238,6 +274,8 @@ class WorkflowService:
         ))
         if options.critic != "disabled" and options.consensus == "disabled":
             raise ApiProblem(422, "critic_requires_consensus", "Enable consensus to use the Critic.")
+        if request.execution_mode == "live" and options.retrieval != "none":
+            raise ApiProblem(403, "live_evidence_requires_approval", "Provider evidence is available only for an approved synthetic assessment.")
         if not self._allowed(options):
             raise ApiProblem(422, "configuration_not_allowed", "The selected modes are disabled by server policy.")
         if missing := self._missing_artifact(options, self.artifacts()):
@@ -268,12 +306,43 @@ class WorkflowService:
     def execute(self, run_id: UUID, submission: Submission) -> WorkflowResult:
         options = submission.options
         mocked = submission.mode == "mock"
+        if submission.mode == "local":
+            from app.local_patient import DEMONSTRATION_NOTICE, NOTICE
+
+            if self.local_patient is None or submission.intake is None:
+                raise ValueError("Local execution requires a synthetic intake and authorized runner.")
+            approval = self.local_patient.validate(submission.intake)
+            approved_options, estimate = self.local_patient.approved_configuration(approval)
+            if (options != approved_options or submission.estimated_attempts != estimate
+                    or not self._allowed(options) or estimate > self.settings.max_model_attempts):
+                raise ValueError("Local submission does not match the approved workflow.")
+            result = self.local_patient.run(submission.intake, run_id)
+            report = ClinicalReport.model_validate(result["report"])
+            if (report.execution.consensus_mode != options.consensus or report.execution.critic_mode != options.critic
+                    or result["metadata"]["attempt_count"] > estimate):
+                raise ValueError("Local execution does not match the approved workflow.")
+            notice = DEMONSTRATION_NOTICE if options.profile == "evidence-grounded" else NOTICE
+            return self._result(run_id, report, result["metadata"], "local", report.case.case_id, notice)
+        if submission.intake is not None and not submission.offline_patient:
+            from .patient_live import run_approved
+
+            settings = self.patient_settings()
+            if settings is None:
+                raise ValueError("Synthetic assessment is unavailable.")
+            approval, approval_hash, directory = self.patient_approval(submission.patient_case)
+            result = run_approved(submission.intake, settings, approval, approval_hash, directory,
+                                  execution_id=run_id, runner=self.runner)
+            report = ClinicalReport.model_validate(result["report"])
+            return self._result(run_id, report, result["metadata"], "gemini", report.case.case_id, None)
         retrieval = None
         if options.retrieval in ("text", "combined"):
             retrieval = RetrievalConfig(
                 mode="text" if options.retrieval == "text" else "hybrid",
                 corpus_path=self.text_path,
             )
+        if (self.research_retrieval is not None and mocked and submission.intake is None
+                and options.retrieval == "combined" and options.consensus == "adaptive" and options.critic == "refine"):
+            retrieval = self.research_retrieval
         if submission.offline_patient and submission.case_id is None:
             return self._limited_patient(run_id, submission)
         notice = None
@@ -292,26 +361,16 @@ class WorkflowService:
         if submission.offline_patient:
             model_label = "offline-historical-replay" if submission.replay_requested else "offline-prepared-assessment"
             settings = self.mock_settings.model_copy(update={"planner_model": model_label})
-        if submission.intake is not None and not submission.offline_patient:
-            from .patient_live import authorized_invoker
-
-            settings = self.patient_settings()
-            if settings is None:
-                raise ValueError("Synthetic assessment is unavailable.")
-            approval, approval_hash = self.patient_approval(submission.patient_case)
-            guard = authorized_invoker(approval, approval_hash, settings)
         with guard as (invoker, case_id):
             result = self.runner(
                 submission.patient_case, case_id=case_id, execution_id=run_id,
                 settings=settings, invoker=invoker, retrieval=retrieval,
                 knowledge_graph=self.graph_config if options.retrieval in ("graph", "combined") else None,
                 consensus=ConsensusConfig(mode=options.consensus), critic=CriticConfig(mode=options.critic), report=True,
-                **({"guarded_provider": True, "require_cardiology": chest_and_breathing(submission.patient_case)}
-                   if submission.intake is not None and not submission.offline_patient else {}),
             )
         report = ClinicalReport.model_validate(result["report"])
         metadata = result["metadata"]
-        return self._result(run_id, report, metadata, mocked, case_id, notice)
+        return self._result(run_id, report, metadata, "mocked" if mocked else "gemini", case_id, notice)
 
     def _limited_patient(self, run_id, submission):
         from app.report.assembly import assemble_report
@@ -333,21 +392,20 @@ class WorkflowService:
                 lines.append("No relevant text evidence was available in the local development corpus.")
             if run.knowledge_graph:
                 context = run.knowledge_graph.retrieve(submission.patient_case, [], "GeneralMedicine")
-                for edge in context.edges:
-                    lines.append(f"PrimeKG association: {edge['source_node']['name']} and "
-                                 f"{edge['target_node']['name']}. This does not indicate a diagnosis.")
+                lines.extend(description for edge in context.edges
+                             if (description := graph_reference_description(edge)))
                 if not context.edges:
                     lines.append("No relevant PrimeKG associations were found in the development excerpt.")
             else:
                 lines.append("The local PrimeKG excerpt is unavailable.")
             report = assemble_report(initial_state(submission.patient_case), run, "failed")
-            result = self._result(run_id, report, run.metadata("failed", None), True, None, LIMITED_NOTICE)
+            result = self._result(run_id, report, run.metadata("failed", None), "mocked", None, LIMITED_NOTICE)
             return WorkflowResult(result.report, result.summary, LIMITED_NOTICE, (lines, references))
         finally:
             run.close()
 
-    def _result(self, run_id, report, metadata, mocked, case_id, notice):
-        if report.reproducibility.upstream_mode != ("mocked" if mocked else "gemini"):
+    def _result(self, run_id, report, metadata, execution_mode, case_id, notice):
+        if report.reproducibility.upstream_mode != execution_mode or metadata["mode"] != execution_mode:
             raise ValueError("Workflow mode mismatch.")
         if (report.reproducibility.upstream_run_id != metadata["run_id"]
                 or metadata["execution_id"] != str(run_id) or report.case.case_id != case_id):

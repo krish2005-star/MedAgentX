@@ -127,6 +127,10 @@ def collect_evidence(data, questions, claims, run, deadline):
                 scoped.extend(ids)
             question.evidence_ids = list(dict.fromkeys(scoped))
     finally:
+        if "text" in sessions:
+            session, original_session = sessions["text"]
+            if session.index is not original_session.index:
+                session.close()
         if "graph" in sessions:
             session, original_session = sessions["graph"]
             if session.store is not original_session.store:

@@ -376,6 +376,8 @@ def run(approval_path, payload_path, database, *, quota_database=QUOTA_DATABASE)
                         request_timeout=approval["timeout_seconds"], run_budget=approval["run_budget_seconds"])
     if settings.api_key is None:
         raise ValueError("A local Gemini credential is required.")
+    if any(options(protocol["arms"][arm], None)["retrieval"] is not None for arm in arms):
+        raise StopPilot("legacy_evidence_requires_external_processing_review")
     transport = GeminiTransport(settings.api_key)
     schedule = [(key,row) for row in cases for key in arms]
     random.Random(approval["seed"]).shuffle(schedule)
@@ -454,6 +456,9 @@ def run_paired(approval, schedule, database, quota_database, transport, *, live=
                 or quota_database != QUOTA_DATABASE or ledger_options is not None
                 or not isinstance(transport, GeminiTransport) or not transport.guarded or api_key is None):
             raise StopPilot("unapproved_transport_or_live_approval")
+        if any(options(strict_json(PROTOCOL.read_bytes())["arms"][arm], None)["retrieval"] is not None
+               for arm, _ in schedule):
+            raise StopPilot("legacy_evidence_requires_external_processing_review")
     elif (isinstance(transport, GeminiTransport)
           or any(path.resolve().is_relative_to(PILOT_DIRECTORY) for path in (database, quota_database))):
         raise StopPilot("offline_transport_or_quota")

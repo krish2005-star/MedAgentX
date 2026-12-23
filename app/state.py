@@ -8,6 +8,7 @@ from .consensus.schemas import ConsensusConfig, ConsensusOutput
 from .critic.schemas import CriticConfig, CriticOutput
 from .gemini import GeminiTransport, Invoker, ModelCalls, sdk_versions
 from .kg.context import GraphConfig, GraphSession
+from .local_policy import QUALIFICATION_WORKFLOW_SECONDS
 from .rag.context import RetrievalConfig, RetrievalSession
 from .report.schemas import ClinicalReport
 from .schemas import PlannerOutput, SpecialistOutput
@@ -61,14 +62,33 @@ class RunContext:
         strict_responses: bool = False,
         guarded_provider: bool = False,
         require_cardiology: bool = False,
+        live_evidence=None,
+        local_provider: bool = False,
+        optimize_local: bool = False,
+        compact_local: bool = False,
     ):
         if execution_id is not None and not isinstance(execution_id, UUID):
             raise ValueError("The study execution ID must be a UUID.")
+        if local_provider and (invoker is None or settings is None or guarded_provider or live_evidence is not None
+                               or settings.api_key is not None):
+            raise ValueError("Local execution requires a dedicated credential-free invoker.")
+        if optimize_local and not local_provider:
+            raise ValueError("The local candidate requires local execution.")
+        if compact_local and not optimize_local:
+            raise ValueError("Compact specialist output requires the optimized local workflow.")
+        self.optimize_local = optimize_local
+        self.compact_local = compact_local
+        self.local_qualification = compact_local and getattr(invoker, "qualification", False) is True
+        self.local_constraints = self.local_qualification and getattr(invoker, "constrained", False) is True
+        if self.local_qualification and settings.run_budget > QUALIFICATION_WORKFLOW_SECONDS:
+            raise ValueError("The local qualification workflow exceeds its research deadline.")
         self.settings = settings
         self.invoker = invoker
         self.strict_responses = strict_responses
         self.require_cardiology = require_cardiology
-        self.mocked = invoker is not None and not guarded_provider
+        self.local_provider = local_provider
+        self.mocked = invoker is not None and not guarded_provider and not local_provider
+        self.execution_mode = "local" if local_provider else "mocked" if self.mocked else "gemini"
         self.execution_id = execution_id
         self.run_id = uuid4()
         self.started_at = datetime.now(timezone.utc).isoformat()
@@ -77,6 +97,15 @@ class RunContext:
         self.calls = None
         self.transport = None
         self.stages = {}
+        if (retrieval and retrieval.index_path and retrieval.index_path.suffix == ".sqlite"
+                and (invoker is None or guarded_provider)):
+            raise ValueError("The persistent reference index is restricted to offline invocations.")
+        if (retrieval is not None or knowledge_graph is not None) and (invoker is None or guarded_provider):
+            from .live_evidence import LiveEvidence
+
+            if not guarded_provider or not isinstance(live_evidence, LiveEvidence):
+                raise ValueError("Provider retrieval requires an approved evidence snapshot.")
+            live_evidence.validate(retrieval, knowledge_graph)
         self.retrieval = RetrievalSession(retrieval) if retrieval is not None else None
         self.knowledge_graph = GraphSession(knowledge_graph) if knowledge_graph is not None else None
         self.consensus_config = consensus if consensus is not None else ConsensusConfig()
@@ -102,6 +131,7 @@ class RunContext:
         self.calls = ModelCalls(
             self.settings, self.invoker, self.started + self.settings.run_budget,
             clock=self.clock, sleeper=sleep, scope=self.case_id, strict_responses=self.strict_responses,
+            local=self.local_provider, optimize_local=self.optimize_local,
         )
         self.calls.stages = self.stages
         return self.calls
@@ -117,6 +147,8 @@ class RunContext:
         }
 
     def close(self) -> None:
+        if self.retrieval is not None:
+            self.retrieval.close()
         if self.knowledge_graph is not None:
             self.knowledge_graph.close()
         if self.transport is not None:
@@ -141,9 +173,9 @@ class RunContext:
             "started_at_utc": self.started_at,
             "latency_seconds": self.clock() - self.started,
             "status": status,
-            "mode": "mocked" if self.mocked else "gemini",
-            "provider": "google_genai",
-            "dependencies": sdk_versions(),
+            "mode": self.execution_mode,
+            "provider": "llama.cpp" if self.local_provider else "google_genai",
+            "dependencies": {} if self.local_provider else sdk_versions(),
             "settings": policy,
             "complexity": plan.complexity if plan else None,
             "selected_specialists": plan.selected_specialists if plan else [],
@@ -155,6 +187,8 @@ class RunContext:
             "attempts_with_usage": len(usages),
             "estimated_cost": None,
         }
+        if self.local_provider and hasattr(self.invoker, "provenance"):
+            result["local_runtime"] = self.invoker.provenance()
         if self.retrieval is not None:
             result["retrieval"] = self.retrieval.metadata()
         if self.consensus_metadata is not None:

@@ -230,3 +230,43 @@ def test_graph_evaluation_uses_explicit_node_and_edge_labels(artifact):
         fixture["queries"][0]["edge_ids"] = ["foreign"]
         with pytest.raises(ValueError, match="must resolve"):
             evaluate(graph, fixture)
+
+
+def test_ranked_graph_requires_corroboration_and_preserves_relation_direction(tmp_path):
+    from app.kg.expansion import CANDIDATE_VERSION
+
+    disease = ("1", "D1", "disease", "Fixture airway condition", "fixture")
+    other = ("2", "D2", "disease", "Fixture unrelated condition", "fixture")
+    drug = ("3", "M1", "drug", "Fixture medicine", "fixture")
+    cough = ("4", "P1", "effect/phenotype", "Cough", "fixture")
+    wheeze = ("5", "P2", "effect/phenotype", "Wheeze", "fixture")
+    occurrence = "disease_phenotype_positive"
+    given = [
+        row(occurrence, disease, cough), row(occurrence, cough, disease),
+        row(occurrence, disease, wheeze), row(occurrence, other, cough),
+        row("contraindication", drug, disease), row("contraindication", disease, drug),
+        row("indication", drug, other),
+    ]
+    source, graph_path = tmp_path / "fixture.csv", tmp_path / "fixture.sqlite"
+    with source.open("w", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(COLUMNS)
+        writer.writerows(given)
+    build_graph(source, graph_path, replace(DATASET, version=CANDIDATE_VERSION),
+                provenance={"selection": "test fixture"})
+    with closing(GraphSession(GraphConfig(graph_path, context_bytes=8192))) as session:
+        assert session.retrieve("Patient reports cough.", [], "Pulmonology").status == "insufficient"
+        result = session.retrieve("Patient reports cough and wheeze.", [], "Pulmonology")
+        assert len(result.edges) == 2
+        assert all("Fixture airway condition" in (edge["source_node"]["name"], edge["target_node"]["name"])
+                   for edge in result.edges)
+        result = session.retrieve("Patient denies cough and reports fixture airway condition and fixture medicine.",
+                                  [], "Cardiology")
+        assert "Cough" not in result.payload
+        assert sum(edge["relation"] == "contraindication" for edge in result.edges) == 1
+        assert not any(edge["relation"] == "indication" for edge in result.edges)
+        assert session.metadata()["provenance"]["parent_provenance"]["selection"] == "test fixture"
+    with closing(GraphSession(GraphConfig(graph_path, direction="out", context_bytes=8192))) as session:
+        result = session.retrieve("Patient reports fixture airway condition and fixture medicine.", [], "Cardiology")
+        contraindications = [edge for edge in result.edges if edge["relation"] == "contraindication"]
+        assert len(contraindications) == 1 and contraindications[0]["source_node"]["type"] == "drug"
