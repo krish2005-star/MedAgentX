@@ -201,7 +201,9 @@ function App(){
     void json<{local_available:boolean}>('/assessment-options').then(r=>{if(active)setLocal(r.local_available)}).catch(()=>{})
     return ()=>{active=false;clearInterval(timer)}
   },[user])
-  const selected=records.find(r=>r.id===opened)
+  const pageRecords=records.filter(record=>page==='History'?record.kind==='assessment':
+    page==='Reports'?record.kind==='document':false)
+  const selected=pageRecords.find(record=>record.id===opened)
   useEffect(()=>{
     if(!selected||selected.kind!=='assessment'||['pending','failed','interrupted'].includes(selected.state))return
     let active=true
@@ -252,8 +254,15 @@ function App(){
     ['History','Assessment History',<History key="icon" size={19}/>],['Profile','Profile',<UserRound key="icon" size={19}/>],
   ]
   async function download(path:string,name:string){await action(async()=>save(await (await request(path)).blob(),name))}
-  const filtered=records.filter(r=>(page==='History'?r.kind==='assessment':true)&&r.title.toLowerCase().includes(search.toLowerCase()))
-  const rows=(items:RecordEntry[])=><ul className="portal-records">{items.map(r=><li key={r.id}><button onClick={()=>open(r)}><FileText size={19}/><span>{r.title}<small>{new Date(r.created).toLocaleDateString()} · {r.kind} · {r.state.replaceAll('_',' ')}</small></span></button></li>)}</ul>
+  const filtered=pageRecords.filter(record=>{
+    const complaint=record.kind==='assessment'&&opened===record.id?patient?.facts['Chief complaint']:undefined
+    return (complaint??record.title).toLowerCase().includes(search.toLowerCase())
+  })
+  const rows=(items:RecordEntry[])=><ul className="portal-records">{items.map(record=>{
+    const complaint=record.kind==='assessment'&&opened===record.id?patient?.facts['Chief complaint']:undefined
+    return <li key={record.id} data-record-kind={record.kind} data-record-id={record.id}><button onClick={()=>open(record)}><FileText size={19}/><span>{complaint??record.title}
+      <small>{new Date(record.created).toLocaleDateString()} · {record.state.replaceAll('_',' ')}</small></span></button></li>
+  })}</ul>
   return <div className="shell"><aside className="sidebar"><div className="identity"><span className="mark"><Activity size={23}/></span>
     <div><strong>MedAgentX</strong><small>Patient portal</small></div></div>
     <nav aria-label="Patient navigation">{links.map(([id,label,icon])=><button key={id} aria-current={page===id?'page':undefined}
@@ -275,8 +284,9 @@ function App(){
       {page==='Upload'&&<Upload error={fail} uploaded={doc=>{setPage('Reports');setDocument(doc);setOpened(doc.id)}}/>}
       {(page==='Reports'||page==='History')&&<>
         {warning&&page==='History'&&opened&&!patient&&<p className="danger" role="alert">{warning}</p>}
-        <section className="card"><label>Search reports<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
-          {filtered.length?rows(filtered):<p>No matching reports.</p>}</section>
+        <section className="card"><label>Search {page==='History'?'assessments':'medical reports'}<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+          {filtered.length?rows(filtered):<p>{search?'No matching '+(page==='History'?'assessments.':'medical reports.'):
+            page==='History'?'No assessments yet.':'No uploaded medical reports yet.'}</p>}</section>
         {selected?.kind==='assessment'&&['pending','failed','interrupted'].includes(selected.state)&&
           <p role="status">{selected.state==='pending'?'Assessment in progress…':'This assessment ended without a report.'}</p>}
         {document?.id===opened&&<DocumentView key={opened} doc={document} onTransfer={text=>{setTransferred(text);navigate('Assessment');setNotice('Reviewed document text copied to Additional health concerns. Review all intake fields before submitting.')}} manage={async(path,method,value)=>{

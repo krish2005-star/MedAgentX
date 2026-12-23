@@ -99,3 +99,6 @@ python -m pytest -q
 ```
 
 Keep pytest in its default offline mode. From `frontend/` with Node.js installed, use `npm test`, `npm run lint`, `npm run check`, and `npm run build` to check a source checkout.
+# Quick local portal launch
+
+Use `./start-medagentx.sh` from the repository root. The default is offline and does not load a generation model or enable Gemini. See [START_MEDAGENTX.md](START_MEDAGENTX.md) for prerequisites, persistent data location, log paths, alternate localhost ports, and the separate existing-approval invocation.
