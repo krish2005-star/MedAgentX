@@ -1,10 +1,15 @@
 import json
+from datetime import datetime, timezone
+import shutil
+import subprocess
 
 import pytest
 from pydantic import ValidationError
 
 from app.report.demo import run_demo
 from app.report.render import render_markdown
+from app.report.patient import PatientIntake, patient_report
+from app.report.pdf import render_patient_pdf
 from app.report.schemas import ClinicalReport
 from evaluation.report import score_report
 
@@ -114,6 +119,58 @@ def test_scorer_distinguishes_structural_and_expected_claim_checks(complete):
 def test_scorer_rejects_unknown_annotation_keys(complete):
     with pytest.raises(ValueError, match="annotation"):
         score_report(complete.model_dump(), {"clinical_accuracy": 0.98})
+
+
+def test_patient_projection_includes_routing_rationale_without_probability_claims(complete):
+    intake = PatientIntake(synthetic=True, age=51, chief_complaint="Synthetic concern",
+                           symptoms="A fictional symptom", duration="Two days", severity="Mild",
+                           progression="Stable", conditions="None reported", medications="None reported",
+                           allergies="None reported", vitals="Not available", investigations="None reported",
+                           additional="No additional details", warning_signs=False)
+    projection = patient_report(complete, intake, datetime(2026, 12, 30, tzinfo=timezone.utc))
+    assert projection.facts["Age"] == "51"
+    assert projection.facts["Duration"] == "Two days"
+    assert projection.facts["Investigation results"] == "None reported"
+    suggestions = projection.sections["Suggested medical specialty for clinician discussion"]
+    assert suggestions
+    assert all("GeneralMedicine" not in item for item in suggestions)
+    expected = {"GeneralMedicine": "General Medicine"}
+    assert all(expected.get(specialist, specialist) in " ".join(suggestions)
+               for specialist in complete.planner.selected_specialists)
+    assert "not a referral" in " ".join(suggestions)
+    assert not any("%" in value for section in projection.sections.values() for value in section)
+    pdf = render_patient_pdf(projection)
+    assert pdf.startswith(b"%PDF")
+    if shutil.which("pdftotext"):
+        extracted = subprocess.run(["pdftotext", "-", "-"], input=pdf, capture_output=True, check=True).stdout.decode()
+        assert "Suggested medical specialty for clinician discussion" in extracted
+        assert "This is an automated task assignment, not a referral" in extracted
+        assert "GeneralMedicine" not in extracted
+
+
+def test_patient_projection_humanizes_prior_specialist_safety_attribution(complete):
+    report = complete.model_copy(deep=True)
+    report.reproducibility.model_settings["refinement"] = {
+        "initial_consensus": {
+            "high_risk_specialists": ["GeneralMedicine"],
+            "safety_concerns": {"GeneralMedicine": "GeneralMedicine reported a safety concern."},
+        }
+    }
+    intake = PatientIntake(synthetic=True, chief_complaint="Synthetic concern", warning_signs=False)
+    projection = patient_report(report, intake, datetime(2026, 12, 30, tzinfo=timezone.utc))
+    sections = "\n".join(line for lines in projection.sections.values() for line in lines)
+    assert "General Medicine reported a safety concern." in sections
+    assert "GeneralMedicine" not in sections
+
+
+def test_incomplete_patient_projection_keeps_abstention_and_no_specialty_suggestion():
+    incomplete = run_demo("upstream-failure")["report"]
+    intake = PatientIntake(synthetic=True, chief_complaint="Synthetic concern", warning_signs=None)
+    projection = patient_report(incomplete, intake, datetime(2026, 12, 30, tzinfo=timezone.utc))
+    assert "No validated possible-condition assessment is available." in projection.sections["Possible medical conditions"]
+    assert any("No specialty suggestion" in item
+               for item in projection.sections["Suggested medical specialty for clinician discussion"])
+    assert any("not answered" in item.lower() for item in projection.sections["Further investigations and missing information"])
 
 
 

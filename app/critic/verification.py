@@ -98,9 +98,10 @@ def collect_evidence(data, questions, claims, run, deadline):
             scoped = [identifier for identifier in claim.evidence_ids
                       if identifier in original and roles.intersection(original[identifier].specialists)]
             for modality in ("text", "graph"):
-                available = [identifier for identifier, ref in original.items()
-                             if ref.modality == modality and question.specialist in ref.specialists]
-                scoped.extend(available[:2])
+                if run.critic_profile != "d-custom-semantic-critic-v1":
+                    available = [identifier for identifier, ref in original.items()
+                                 if ref.modality == modality and question.specialist in ref.specialists]
+                    scoped.extend(available[:2])
                 if modality not in sessions or operations >= config.max_retrieval_operations or run.clock() >= deadline:
                     continue
                 session, _ = sessions[modality]

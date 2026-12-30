@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/portal/clinician/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register Clinician */
+        post: operations["register_clinician_api_v1_portal_clinician_register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/portal/login": {
         parameters: {
             query?: never;
@@ -306,6 +323,110 @@ export interface paths {
         get: operations["pdf_api_v1_portal_records__identifier__pdf_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/records/{identifier}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Assessment Shares */
+        get: operations["assessment_shares_api_v1_portal_records__identifier__shares_get"];
+        put?: never;
+        /** Share Assessment */
+        post: operations["share_assessment_api_v1_portal_records__identifier__shares_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/records/{identifier}/shares/{clinician_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Assessment Share */
+        delete: operations["revoke_assessment_share_api_v1_portal_records__identifier__shares__clinician_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/records/{identifier}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Patient Reviews */
+        get: operations["patient_reviews_api_v1_portal_records__identifier__reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/clinician/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Clinician Records */
+        get: operations["clinician_records_api_v1_portal_clinician_records_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/clinician/records/{identifier}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Clinician Assessment */
+        get: operations["clinician_assessment_api_v1_portal_clinician_records__identifier__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/clinician/records/{identifier}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Clinician Reviews */
+        get: operations["clinician_reviews_api_v1_portal_clinician_records__identifier__reviews_get"];
+        put?: never;
+        /** Add Clinician Review */
+        post: operations["add_clinician_review_api_v1_portal_clinician_records__identifier__reviews_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -867,6 +988,58 @@ export interface components {
             /** Content Sha256 */
             content_sha256: string | null;
         };
+        /** ClinicianAssessment */
+        ClinicianAssessment: {
+            record: components["schemas"]["Record"];
+            /** Patient Name */
+            patient_name: string;
+            patient_report: components["schemas"]["PatientReport"];
+            technical_report: components["schemas"]["ClinicalReport"];
+        };
+        /** ClinicianRegistration */
+        ClinicianRegistration: {
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+            /** Name */
+            name: string;
+            /** Registration Code */
+            registration_code: string;
+        };
+        /** ClinicianReview */
+        ClinicianReview: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Clinician Name */
+            clinician_name: string;
+            /**
+             * Created
+             * Format: date-time
+             */
+            created: string;
+            /** Observations */
+            observations: string;
+            /** Requested Information */
+            requested_information: string[];
+            /** Suggested Investigations */
+            suggested_investigations: string[];
+        };
+        /** ClinicianReviewInput */
+        ClinicianReviewInput: {
+            /**
+             * Observations
+             * @default
+             */
+            observations: string;
+            /** Requested Information */
+            requested_information?: string[];
+            /** Suggested Investigations */
+            suggested_investigations?: string[];
+        };
         /** ConsensusView */
         ConsensusView: {
             /**
@@ -1068,7 +1241,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "specialist" | "verification";
+            stage: "retrieval" | "specialist" | "verification";
             /** Specialist */
             specialist: string;
             /** Question Id */
@@ -1313,6 +1486,8 @@ export interface components {
         };
         /** PatientReport */
         PatientReport: {
+            /** Report Id */
+            report_id?: string | null;
             /**
              * Assessed At
              * Format: date-time
@@ -1363,6 +1538,12 @@ export interface components {
             email: string;
             /** Name */
             name: string;
+            /**
+             * Role
+             * @default patient
+             * @enum {string}
+             */
+            role: "patient" | "clinician";
         };
         /** ProfileCapability */
         ProfileCapability: {
@@ -1705,6 +1886,25 @@ export interface components {
              */
             synthetic: true;
         };
+        /** ShareRequest */
+        ShareRequest: {
+            /** Clinician Email */
+            clinician_email: string;
+        };
+        /** ShareView */
+        ShareView: {
+            /** Clinician Id */
+            clinician_id: string;
+            /** Clinician Name */
+            clinician_name: string;
+            /** Clinician Email */
+            clinician_email: string;
+            /**
+             * Shared At
+             * Format: date-time
+             */
+            shared_at: string;
+        };
         /** Specialist */
         Specialist: {
             /** Id */
@@ -1753,6 +1953,8 @@ export interface components {
             hypothesis_id: string;
             /** Finding Ids */
             finding_ids?: string[];
+            /** Contradictory Finding Ids */
+            contradictory_finding_ids?: string[];
             /** Missing Ids */
             missing_ids?: string[];
             /** Evidence */
@@ -1867,6 +2069,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Registration"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_clinician_api_v1_portal_clinician_register_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClinicianRegistration"];
             };
         };
         responses: {
@@ -2436,6 +2671,250 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assessment_shares_api_v1_portal_records__identifier__shares_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_assessment_api_v1_portal_records__identifier__shares_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_assessment_share_api_v1_portal_records__identifier__shares__clinician_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+                clinician_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patient_reviews_api_v1_portal_records__identifier__reviews_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicianReview"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clinician_records_api_v1_portal_clinician_records_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Record"][];
+                };
+            };
+        };
+    };
+    clinician_assessment_api_v1_portal_clinician_records__identifier__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicianAssessment"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clinician_reviews_api_v1_portal_clinician_records__identifier__reviews_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicianReview"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_clinician_review_api_v1_portal_clinician_records__identifier__reviews_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClinicianReviewInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicianReview"];
+                };
             };
             /** @description Validation Error */
             422: {

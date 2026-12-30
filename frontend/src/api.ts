@@ -1,5 +1,5 @@
-import Ajv from 'ajv/dist/2020'
-import spec from './openapi.json'
+import Ajv from 'ajv/dist/2020.js'
+import spec from './openapi.json' with { type: 'json' }
 import type {components} from './contracts'
 export type Models = components['schemas']
 const validator = new Ajv({strict:false, validateFormats:false})

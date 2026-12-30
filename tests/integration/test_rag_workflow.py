@@ -143,6 +143,21 @@ def test_foreign_citation_rejected_without_retry_or_discarding_valid_assessment(
     assert first_citation not in " ".join(result["errors"])
 
 
+def test_retrieved_evidence_is_preserved_as_unassessed_when_specialist_output_is_rejected():
+    def invoke(request):
+        if request.stage == "planner":
+            return ModelResponse(routing_plan("LOW", ["Pulmonology"]))
+        return ModelResponse({**assessment(request.stage), "unexpected_field": "invalid synthetic response"})
+
+    result = run_planner(CASES["case_001"], invoker=invoke, retrieval=RetrievalConfig(), report=True)
+    report = result["report"]
+    assert result["metadata"]["stages"]["Pulmonology"]["reason"] == "validation"
+    assert report.status == "failed_upstream" and report.evidence
+    assert all(item.specialist_claim_ids == [] and item.supporting_claim_ids == []
+               and item.opposing_claim_ids == [] for item in report.evidence.values())
+    assert all({origin.stage for origin in item.origins} == {"retrieval"} for item in report.evidence.values())
+
+
 @pytest.mark.parametrize("failure,expected_status,expected_reason", [
     ("missing", "unavailable", "corpus_missing"),
     ("empty", "insufficient", "no_relevant_evidence"),

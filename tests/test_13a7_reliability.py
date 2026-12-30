@@ -115,9 +115,9 @@ def test_archived_l1_r_projection_derives_correct_retrieval_state():
     intake = PatientIntake.model_validate_json((path / "intake.json").read_bytes())
     patient = patient_report(report, intake, datetime.now(timezone.utc))
     assert patient.facts["Age"] == "54"
-    assert "was retrieved" in patient.sections["Relevant retrieved medical information"][0]
-    assert not patient.sections["Possible conditions"]
-    assert "Evidence support has not been established for this assessment." in patient.sections["Consolidated assessment"]
+    assert "was retrieved" in patient.sections["Medical references and limitations"][0]
+    assert patient.sections["Possible medical conditions"] == ["No validated possible-condition assessment is available."]
+    assert "Evidence support has not been established for this assessment." in patient.sections["Overall integrated clinical assessment"]
     assert patient.urgent_warning is None
     assert "evidence returned: true" in render_markdown(report).lower()
     assert render_patient_pdf(patient).startswith(b"%PDF")

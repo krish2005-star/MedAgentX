@@ -22,7 +22,9 @@ from .rag.corpus import DEFAULT_CORPUS
 from .rag.index import MODES, IndexConfig
 from .registry import SPECIALIST_REGISTRY
 from .report.workflow import report_agent
-from .schemas import EvidenceSpecialistOutput
+from .refinement import (consensus_reassessment_agent, critic_reverification_agent,
+                         specialist_reassessment_agent)
+from .schemas import DEFAULT_SPECIALIST_RESPONSE_CONTRACT, EvidenceSpecialistOutput
 from .specialists.cardiology import cardiology_agent
 from .specialists.gastroenterology import gastroenterology_agent
 from .specialists.general_medicine import general_medicine_agent
@@ -33,7 +35,8 @@ from .state import PlannerState, RunContext, initial_state, workflow_status
 builder = StateGraph(PlannerState, context_schema=RunContext)
 nodes = (
     planner_agent, pulmonology_agent, cardiology_agent, neurology_agent,
-    gastroenterology_agent, general_medicine_agent, consensus_agent, critic_agent, report_agent,
+    gastroenterology_agent, general_medicine_agent, consensus_agent, critic_agent,
+    specialist_reassessment_agent, consensus_reassessment_agent, critic_reverification_agent, report_agent,
 )
 previous = START
 for node in nodes:
@@ -62,11 +65,21 @@ def run_planner(
     local_provider: bool = False,
     optimize_local: bool = False,
     compact_local: bool = False,
+    specialist_response_contract: str = DEFAULT_SPECIALIST_RESPONSE_CONTRACT,
+    consensus_profile: str = "deterministic-v1",
+    max_model_invocations: int | None = None,
+    reserved_model_invocations: int = 0,
+    critic_profile: str = "default-v1",
+    refinement_profile: str = "disabled",
 ) -> PlannerState:
     run = RunContext(settings, invoker, execution_id, retrieval, knowledge_graph, consensus, case_id, critic, report,
                      strict_responses=guarded_provider, guarded_provider=guarded_provider,
                      require_cardiology=require_cardiology, live_evidence=live_evidence, local_provider=local_provider,
-                     optimize_local=optimize_local, compact_local=compact_local)
+                     optimize_local=optimize_local, compact_local=compact_local,
+                     specialist_response_contract=specialist_response_contract,
+                     consensus_profile=consensus_profile, max_model_invocations=max_model_invocations,
+                     reserved_model_invocations=reserved_model_invocations, critic_profile=critic_profile,
+                     refinement_profile=refinement_profile)
     try:
         with tracing_context(enabled=False):
             result = graph.invoke(initial_state(patient_case), context=run)
@@ -81,6 +94,11 @@ def run_planner(
     ):
         result["errors"].append(deadline_message)
     result["metadata"] = run.metadata(workflow_status(result), plan)
+    if run.refinement_profile != "disabled":
+        result["metadata"]["refinement"] = result.get("refinement_outcome", {
+            "status": "not_recorded", "cycle": 0, "target_specialists": [],
+            "successful_specialists": [], "failed_specialists": [], "trigger_claim_ids": [],
+        })
     return result
 
 

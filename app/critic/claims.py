@@ -185,10 +185,10 @@ def structural_review(data):
             or original.agreement_ids != baseline.agreement_ids
             or original.complementary_ids != baseline.complementary_ids):
         record("consensus_context_mismatch")
-    refinable_status = baseline.status == "complete" and original.mode in ("single", "adaptive")
+    refinable_status = baseline.status in ("complete", "passthrough") and original.mode in ("single", "adaptive")
     status = "fallback" if original.status == "fallback" and refinable_status else baseline.status
     methods = {baseline.method}
-    if refinable_status and original.status == "complete":
+    if refinable_status and original.status in ("complete", "passthrough"):
         methods.add("llm")
     if (original.status != status or original.partial != baseline.partial or original.case_id != baseline.case_id
             or original.method not in methods

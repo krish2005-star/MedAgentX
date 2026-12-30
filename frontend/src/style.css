@@ -178,6 +178,10 @@ details>summary{color:#174d48}
 code{font-family:ui-monospace,"SFMono-Regular",Consolas,monospace;font-size:.78rem;overflow-wrap:anywhere}
 .research-results-table{min-width:39rem}
 .patient-report .section-heading{align-items:center}
+.patient-report-section{border-top:1px solid #dce8e1}
+.patient-report-section h3{color:#174d48}
+.patient-report-section p,.patient-report-section li{line-height:1.6}
+.patient-report a{overflow-wrap:anywhere}
 .patient-report dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:.75rem}
 .patient-report dt{font-weight:700}
 .patient-report dd{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}

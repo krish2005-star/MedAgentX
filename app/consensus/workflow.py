@@ -10,8 +10,10 @@ from app.local_policy import QUALIFICATION_CONSENSUS_SECONDS
 from app.local_constraints import synthesis_schema, synthesize
 from app.state import RunContext, valid_case
 
-from .aggregate import aggregate, owners, polarity, prepare_input
-from .local_wire import LOCAL_SYNTHESIS_PROMPT, LocalSynthesis
+from .aggregate import (HYPOTHESIS_EQUIVALENCE_POLICY, HYPOTHESIS_EQUIVALENCE_SHA256, aggregate,
+                        owners, polarity, prepare_input)
+from .local_wire import (D_CUSTOM_SYNTHESIS_PROFILE, D_CUSTOM_SYNTHESIS_PROMPT,
+                         LOCAL_SYNTHESIS_PROMPT, LocalSynthesis)
 from .schemas import ConsensusOutput, DebateTurn, Reconsideration, SynthesisDraft
 
 SYNTHESIS_PROMPT = """
@@ -59,6 +61,7 @@ def check_synthesis(output, draft, *, abstain=False):
     for choice in draft.hypotheses:
         original = contexts[choice.hypothesis_id]
         _unique_subset(choice.finding_ids, original.finding_ids)
+        _unique_subset(choice.contradictory_finding_ids, original.contradictory_ids)
         _unique_subset(choice.missing_ids, original.missing_ids)
         _unique_subset([(item.evidence_id, item.specialist) for item in choice.evidence],
                        {(item.evidence_id, item.specialist) for item in original.evidence})
@@ -234,13 +237,18 @@ Consensus data (JSON): {payload}
 """
 
 
-def _synthesize(run, data, output, deadline):
+def _synthesize(run, data, output, deadline, *, stage_name="consensus", downstream_reserve=None):
     qualifying = run.local_qualification
+    d_custom = run.consensus_profile == D_CUSTOM_SYNTHESIS_PROFILE
+    indexed_local = qualifying or d_custom
     template = COMPACT_SYNTHESIS_PROMPT if run.optimize_local else SYNTHESIS_PROMPT
     schema = SynthesisDraft
     payload = synthesis_payload(data, output, optimized=run.optimize_local)
     missing = [item.id for item in output.items if item.kind == "missing"]
-    if qualifying:
+    if d_custom:
+        template, schema = D_CUSTOM_SYNTHESIS_PROMPT, LocalSynthesis
+        payload["priority_missing"] = missing
+    elif qualifying:
         template, schema = LOCAL_SYNTHESIS_PROMPT, LocalSynthesis
         payload["priority_missing"] = missing
     constrained = run.local_constraints
@@ -248,12 +256,12 @@ def _synthesize(run, data, output, deadline):
         template, schema = SCOPED_SYNTHESIS_PROMPT, synthesis_schema(output.hypothesis_context, missing)
 
     def mapped(response):
-        if constrained:
+        if constrained and qualifying:
             return synthesize(response, output.hypothesis_context, missing)
         return response.canonical(output.hypothesis_context, missing)
 
     def checked(response):
-        if not qualifying:
+        if not indexed_local:
             check_synthesis(output, response)
             return
         try:
@@ -267,17 +275,24 @@ def _synthesize(run, data, output, deadline):
     packing_seconds = run.clock() - packing_started
     if prompt is None:
         return "context_limit"
+    if d_custom and run.max_model_invocations is not None:
+        used = sum(stage.get("attempt_count", 0) for stage in run.stages.values())
+        reserve = run.reserved_model_invocations if downstream_reserve is None else downstream_reserve
+        if (used + run.consensus_config.synthesis_attempts + reserve
+                > run.max_model_invocations):
+            run.record(stage_name, "skipped", "call_budget_exhausted")
+            return "call_budget_exhausted"
     calls = run.prepare()
-    draft, _ = calls.invoke("consensus", prompt, template, schema, checked,
+    draft, _ = calls.invoke(stage_name, prompt, template, schema, checked,
                             attempt_limit=run.consensus_config.synthesis_attempts, deadline=deadline)
-    calls.stages["consensus"]["context_bytes"] = len(prompt.encode())
-    if run.optimize_local:
-        calls.stages["consensus"]["packing_seconds"] = packing_seconds
+    calls.stages[stage_name]["context_bytes"] = len(prompt.encode())
+    if run.optimize_local or d_custom:
+        calls.stages[stage_name]["packing_seconds"] = packing_seconds
     if draft is None:
-        return calls.stages["consensus"]["reason"]
-    output.synthesis = mapped(draft) if qualifying else draft
+        return calls.stages[stage_name]["reason"]
+    output.synthesis = mapped(draft) if indexed_local else draft
     output.method = "llm"
-    output.reason = "explicit_abstention" if qualifying and draft.abstain else "validated_synthesis"
+    output.reason = "explicit_abstention" if indexed_local and draft.abstain else "validated_synthesis"
     return None
 
 
@@ -285,18 +300,16 @@ def input_from_run(state, run):
     excerpts = {
         key: value for scope in run.retrieval.excerpts_by_role.values() for key, value in scope.items()
     } if run.retrieval is not None else None
+    outputs = {**state["specialist_outputs"], **state.get("reassessment_outputs", {})}
     return prepare_input(
-        state["patient_case"], state["planner_output"], state["specialist_outputs"], run.stages,
+        state["patient_case"], state["planner_output"], outputs, run.stages,
         run.retrieval.stages if run.retrieval is not None else None,
         run.knowledge_graph.stages if run.knowledge_graph is not None else None,
         case_id=run.case_id, text_excerpts=excerpts,
     )
 
 
-def consensus_agent(state, runtime: Runtime[RunContext]):
-    run = runtime.context
-    if run is None or run.consensus_config.mode == "disabled":
-        return {}
+def _execute_consensus(state, run, *, stage_name="consensus", downstream_reserve=None):
     started = run.clock()
     config = run.consensus_config
     plan = state.get("planner_output")
@@ -308,7 +321,13 @@ def consensus_agent(state, runtime: Runtime[RunContext]):
     else:
         data = input_from_run(state, run)
         output = aggregate(data, config.mode)
-        if output.method == "deterministic" and config.mode in ("single", "adaptive"):
+        d_custom = run.consensus_profile == D_CUSTOM_SYNTHESIS_PROFILE
+        should_synthesize = (
+            d_custom and output.method in ("deterministic", "single_specialist")
+        ) or (
+            not d_custom and output.method == "deterministic" and config.mode in ("single", "adaptive")
+        )
+        if should_synthesize:
             calls = run.prepare()
             timeout = QUALIFICATION_CONSENSUS_SECONDS if run.local_qualification else config.timeout_seconds
             deadline = min(calls.deadline, started + timeout)
@@ -316,16 +335,20 @@ def consensus_agent(state, runtime: Runtime[RunContext]):
                 debate_started = run.clock()
                 _debate(run, data, output, stats, deadline)
                 debate_latency = run.clock() - debate_started
-            reason = _synthesize(run, data, output, deadline)
+            reason = _synthesize(run, data, output, deadline, stage_name=stage_name,
+                                 downstream_reserve=downstream_reserve)
             if reason:
                 output.status, output.reason = "fallback", reason
-    extra = [record for stage, record in run.stages.items() if stage == "consensus" or stage.startswith("debate_")]
+    extra = [record for stage, record in run.stages.items()
+             if stage == stage_name or stage.startswith("debate_")]
     budget_status = "within_limit"
     if any(reason in ("deadline", "local_timeout") for reason in (output.reason, output.debate_reason)):
         budget_status = "expired"
+    elif output.reason == "call_budget_exhausted":
+        budget_status = "call_limit"
     elif output.debate_reason == "request_limit":
         budget_status = "request_limit"
-    run.consensus_metadata = {
+    metadata = {
         **stats, "mode": output.mode, "limits": asdict(config), "status": output.status,
         "method": output.method, "reason": output.reason,
         "trigger": "multiple_successful_specialists" if len(output.successful_specialists) > 1 else output.reason,
@@ -345,6 +368,28 @@ def consensus_agent(state, runtime: Runtime[RunContext]):
         "validation_status": "accepted" if output.synthesis else "rejected" if output.reason == "validation" else "not_run",
         "fallback": output.status == "fallback",
     }
+    if run.consensus_profile == D_CUSTOM_SYNTHESIS_PROFILE:
+        metadata.update(
+            profile=run.consensus_profile,
+            equivalence_policy=HYPOTHESIS_EQUIVALENCE_POLICY,
+            equivalence_policy_sha256=HYPOTHESIS_EQUIVALENCE_SHA256,
+            model_invocation_ceiling=run.max_model_invocations,
+            reserved_downstream_invocations=run.reserved_model_invocations,
+            model_invocations_used=sum(stage.get("attempt_count", 0) for stage in run.stages.values()),
+        )
     if run.local_qualification:
-        run.consensus_metadata["effective_timeout_seconds"] = QUALIFICATION_CONSENSUS_SECONDS
-    return {"consensus_output": output}
+        metadata["effective_timeout_seconds"] = QUALIFICATION_CONSENSUS_SECONDS
+    run.consensus_metadata = metadata
+    return output, metadata
+
+
+def consensus_agent(state, runtime: Runtime[RunContext]):
+    run = runtime.context
+    if run is None or run.consensus_config.mode == "disabled":
+        return {}
+    output, metadata = _execute_consensus(state, run)
+    result = {"consensus_output": output}
+    if run.refinement_profile != "disabled":
+        result["initial_consensus_output"] = output
+        run.consensus_metadata_history = [metadata]
+    return result

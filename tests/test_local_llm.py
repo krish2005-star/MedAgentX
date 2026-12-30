@@ -353,10 +353,10 @@ def test_candidate_patient_projection_hides_uncited_graph_and_explains_missing_d
     projected = archived.model_copy(update={"reproducibility": archived.reproducibility.model_copy(
         update={"model_settings": settings})})
     patient = patient_report(projected, intake_for("L1"), datetime.now(timezone.utc))
-    assert patient.sections["Possible conditions"] == []
-    assert "No validated differential assessment is available." in patient.sections["Consolidated assessment"]
-    assert "The assessment did not complete its clinical evidence review." in patient.sections["Consolidated assessment"]
-    assert all(not value.startswith("PrimeKG association:") for value in patient.sections["Relevant retrieved medical information"])
+    assert patient.sections["Possible medical conditions"] == ["No validated possible-condition assessment is available."]
+    assert "No validated differential assessment is available." in patient.sections["Overall integrated clinical assessment"]
+    assert "The assessment did not complete its clinical evidence review." in patient.sections["Overall integrated clinical assessment"]
+    assert all(not value.startswith("PrimeKG association:") for value in patient.sections["Medical references and limitations"])
     renderer = shutil.which("pdftotext")
     if renderer:
         text = check_output([renderer, "-", "-"], input=render_patient_pdf(patient)).decode()
@@ -439,6 +439,9 @@ def test_d1_proposal_binds_original_case_and_contract(evidence):
     assert draft["workflow_seconds"] == 900 and draft["request_seconds"] == 240
     assert draft["max_attempts_per_stage"] == 1 and draft["optimized"] is False
     assert draft["specialist_output_cap"] == 1024
+    assert draft["policy"] == local_patient.DEMONSTRATION_POLICY
+    assert draft["response_contract"] == "legacy-l1"
+    assert "response_policy_sha256" not in draft
     assert set(draft["schema_sha256"]) == {EvidenceSpecialistOutput.__name__, RoutedPlannerOutput.__name__}
     assert draft["minimum_available_kib"] == local_llm.LocalLimits().minimum_available_kib
     assert draft["gpu_layers"] == 0

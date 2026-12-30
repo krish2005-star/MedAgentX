@@ -14,7 +14,7 @@ from app.critic.schemas import SEMANTIC_KINDS, AnswerBatch, Comparison, CriticIn
 from app.critic.verification import scope_finding, validate_answers, validate_findings
 from app.critic.workflow import allowed_edits
 from app.registry import SPECIALIST_REGISTRY
-from app.schemas import EvidenceSpecialistOutput
+from app.schemas import DEFAULT_SPECIALIST_RESPONSE_CONTRACT, EvidenceSpecialistOutput
 
 from .schemas import (CaseOverview, ClaimView, ClinicalReport, ConsensusView, Coverage, CriticView,
                       EvidenceOrigin, EvidenceView, Execution, Participation, Reproducibility, Safety)
@@ -43,10 +43,51 @@ def _original_claims(case):
     return case_claims(case.strip()) if isinstance(case, str) and case.strip() else []
 
 
-def _reproducibility(run, latency):
+def _reproducibility(run, latency, state=None):
     settings = run.settings.model_dump() if run.settings else {}
     if run.local_provider and hasattr(run.invoker, "provenance"):
         settings["local_runtime"] = run.invoker.provenance()
+    if run.specialist_response_contract != DEFAULT_SPECIALIST_RESPONSE_CONTRACT:
+        settings["specialist_response_contract"] = run.specialist_response_contract
+        settings["specialist_differential_statuses"] = {
+            role: stage["differential_status"] for role, stage in run.stages.items()
+            if role != "planner" and "differential_status" in stage
+        }
+    if run.consensus_profile != "deterministic-v1":
+        from app.consensus.aggregate import HYPOTHESIS_EQUIVALENCE_POLICY, HYPOTHESIS_EQUIVALENCE_SHA256
+
+        settings["consensus_profile"] = run.consensus_profile
+        settings["hypothesis_equivalence_policy"] = HYPOTHESIS_EQUIVALENCE_POLICY
+        settings["hypothesis_equivalence_sha256"] = HYPOTHESIS_EQUIVALENCE_SHA256
+        settings["model_invocation_ceiling"] = run.max_model_invocations
+        settings["model_invocations_used"] = sum(stage.get("attempt_count", 0) for stage in run.stages.values())
+        settings["consensus_status"] = run.consensus_metadata.get("status") if run.consensus_metadata else None
+        settings["consensus_reason"] = run.consensus_metadata.get("reason") if run.consensus_metadata else None
+    if run.critic_profile != "default-v1":
+        settings["critic_profile"] = run.critic_profile
+        settings["critic_invocations_reserved"] = run.reserved_model_invocations
+    if run.refinement_profile != "disabled":
+        settings["refinement_profile"] = run.refinement_profile
+        settings["refinement_budget"] = {
+            "max_cycles": 1, "model_invocation_ceiling": run.max_model_invocations,
+            "reserved_downstream_invocations": run.reserved_model_invocations,
+        }
+        if state and state.get("refinement_outcome") is not None:
+            settings["refinement"] = {
+                "outcome": state["refinement_outcome"],
+                "initial_consensus": state.get("initial_consensus_output").model_dump(mode="json")
+                if state.get("initial_consensus_output") is not None else None,
+                "initial_critic": state.get("initial_critic_output").model_dump(mode="json")
+                if state.get("initial_critic_output") is not None else None,
+                "reassessed_specialists": {
+                    role: output.model_dump(mode="json")
+                    for role, output in state.get("reassessment_outputs", {}).items()
+                },
+                "revised_consensus": state.get("revised_consensus_output").model_dump(mode="json")
+                if state.get("revised_consensus_output") is not None else None,
+                "reverification_critic": state.get("reverification_critic_output").model_dump(mode="json")
+                if state.get("reverification_critic_output") is not None else None,
+            }
     if run.optimize_local:
         from app.local_policy import QUALIFICATION_VERSION, VERSION
 
@@ -99,7 +140,8 @@ def _execution(state, run, status):
     review = state.get("critic_output")
     codes = list(dict.fromkeys(stage["reason"] for stage in run.stages.values()
                                if stage["status"] in ("failed", "skipped") and stage.get("reason")
-                               and stage["reason"] not in ("not_selected", "planner_failed")))
+                               and stage["reason"] not in ("not_selected", "planner_failed", "not_required",
+                                                           "no_revised_specialists")))
     return Execution(
         workflow_status=status, planner_status=planner.get("status", "not_run"),
         planner_reason=planner.get("reason"), consensus_mode=run.consensus_config.mode,
@@ -155,7 +197,7 @@ def _base(state, run, status, started, *, safe_only=False):
             "Specialist hypotheses and reported risk signals require qualified clinical review.",
             "Source attribution and model verification do not establish clinical correctness.",
         ],
-        "reproducibility": _reproducibility(run, run.clock() - started),
+        "reproducibility": _reproducibility(run, run.clock() - started, state),
     }
 
 
@@ -176,11 +218,23 @@ def _clinical_source(state, run):
 
 def _evidence(data, review, questions):
     sources = {}
+    cited_by = {}
     for reference in data.upstream.evidence:
+        for assessment in data.upstream.assessments:
+            output = assessment.assessment
+            if isinstance(output, EvidenceSpecialistOutput) and any(
+                reference.evidence_id in claim.evidence_ids
+                for claim in output.evidence_supported_conditions + output.evidence_supported_findings
+            ):
+                cited_by.setdefault(reference.evidence_id, set()).add(assessment.specialist)
         sources[reference.evidence_id] = EvidenceView(
             evidence_id=reference.evidence_id, modality=reference.modality, source=reference.source,
             excerpt=reference.excerpt,
-            origins=[EvidenceOrigin(stage="specialist", specialist=role) for role in reference.specialists],
+            origins=[EvidenceOrigin(stage="retrieval", specialist=role) for role in reference.specialists],
+        )
+        sources[reference.evidence_id].origins.extend(
+            EvidenceOrigin(stage="specialist", specialist=role)
+            for role in sorted(cited_by.get(reference.evidence_id, set()))
         )
     extra = _registry(review.verification_evidence if review else [], lambda item: item.evidence_id,
                       "duplicate_verification_evidence")
@@ -204,7 +258,7 @@ def _evidence(data, review, questions):
             _require(source is not None, "invalid_report_evidence_reference")
             new = identifier in extra and question.id in extra[identifier].question_ids
             allowed_roles = set(claim.specialists) | {question.specialist} if identifier in claim.evidence_ids else {question.specialist}
-            _require(new or any(origin.stage == "specialist" and origin.specialist in allowed_roles
+            _require(new or any(origin.stage in ("retrieval", "specialist") and origin.specialist in allowed_roles
                                 for origin in source.origins), "invalid_report_evidence_scope")
             source.origins.append(EvidenceOrigin(stage="verification", specialist=question.specialist,
                                                  question_id=question.id, retrieved_for_verification=new))
@@ -264,6 +318,12 @@ def assemble_report(state, run, workflow_status):
     started = run.clock()
     try:
         base = _base(state, run, workflow_status, started)
+        refinement = state.get("refinement_outcome")
+        if refinement and refinement.get("status") in ("partial", "failed", "budget_exhausted"):
+            base["limitations"].append(
+                "Critic-triggered specialist reassessment did not complete for every targeted specialist. "
+                "The prior findings and unresolved concerns remain visible and require qualified review."
+            )
         if workflow_status == "failed":
             reason = "planner_failed" if state["planner_output"] is None else "no_successful_specialists"
             skipped = state.get("critic_output")
@@ -271,6 +331,21 @@ def assemble_report(state, run, workflow_status):
                 base["critic"].termination = skipped.termination
                 base["critic"].partial = skipped.partial
             base["limitations"].append("There are no successful specialist assessments to present.")
+            # Preserve retrieved sources as background context, without treating
+            # retrieval alone as a specialist citation or a reviewed conclusion.
+            if state.get("planner_output") is not None:
+                upstream = input_from_run(state, run)
+                base["evidence"] = {
+                    reference.evidence_id: EvidenceView(
+                        evidence_id=reference.evidence_id,
+                        modality=reference.modality,
+                        source=reference.source,
+                        excerpt=reference.excerpt,
+                        origins=[EvidenceOrigin(stage="retrieval", specialist=role)
+                                 for role in reference.specialists],
+                    )
+                    for reference in upstream.evidence
+                }
             return _finish(base, run, started, "failed_upstream", "execution_only", reason)
         clinical, original, data = _clinical_source(state, run)
         review = state.get("critic_output")
@@ -357,6 +432,8 @@ def assemble_report(state, run, workflow_status):
             (original is not None and (original.status == "fallback" or original.debate_status == "partial"))
             or (original is None and run.consensus_config.mode != "disabled")
             or (review is not None and (review.status != "complete" or review.refinement_validation == "rejected"))
+            or (state.get("refinement_outcome") is not None
+                and state["refinement_outcome"].get("status") in ("partial", "failed", "budget_exhausted"))
             or any(status in ("insufficient", "unavailable") for participant in base["specialists"]
                    if participant.original_assessment is not None for status in participant.evidence_status.values())
         )

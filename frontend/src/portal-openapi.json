@@ -46,6 +46,47 @@
         }
       }
     },
+    "/api/v1/portal/clinician/register": {
+      "post": {
+        "tags": [
+          "Patient portal"
+        ],
+        "summary": "Register Clinician",
+        "operationId": "register_clinician_api_v1_portal_clinician_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClinicianRegistration"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/portal/login": {
       "post": {
         "tags": [
@@ -750,6 +791,362 @@
         "responses": {
           "200": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portal/records/{identifier}/shares": {
+      "post": {
+        "tags": [
+          "Patient portal"
+        ],
+        "summary": "Share Assessment",
+        "operationId": "share_assessment_api_v1_portal_records__identifier__shares_post",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Identifier"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Patient portal"
+        ],
+        "summary": "Assessment Shares",
+        "operationId": "assessment_shares_api_v1_portal_records__identifier__shares_get",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Identifier"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShareView"
+                  },
+                  "title": "Response Assessment Shares Api V1 Portal Records  Identifier  Shares Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portal/records/{identifier}/shares/{clinician_id}": {
+      "delete": {
+        "tags": [
+          "Patient portal"
+        ],
+        "summary": "Revoke Assessment Share",
+        "operationId": "revoke_assessment_share_api_v1_portal_records__identifier__shares__clinician_id__delete",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Identifier"
+            }
+          },
+          {
+            "name": "clinician_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Clinician Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portal/records/{identifier}/reviews": {
+      "get": {
+        "tags": [
+          "Patient portal"
+        ],
+        "summary": "Patient Reviews",
+        "operationId": "patient_reviews_api_v1_portal_records__identifier__reviews_get",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Identifier"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ClinicianReview"
+                  },
+                  "title": "Response Patient Reviews Api V1 Portal Records  Identifier  Reviews Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portal/clinician/records": {
+      "get": {
+        "tags": [
+          "Patient portal"
+        ],
+        "summary": "Clinician Records",
+        "operationId": "clinician_records_api_v1_portal_clinician_records_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Record"
+                  },
+                  "type": "array",
+                  "title": "Response Clinician Records Api V1 Portal Clinician Records Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portal/clinician/records/{identifier}": {
+      "get": {
+        "tags": [
+          "Patient portal"
+        ],
+        "summary": "Clinician Assessment",
+        "operationId": "clinician_assessment_api_v1_portal_clinician_records__identifier__get",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Identifier"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicianAssessment"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portal/clinician/records/{identifier}/reviews": {
+      "post": {
+        "tags": [
+          "Patient portal"
+        ],
+        "summary": "Add Clinician Review",
+        "operationId": "add_clinician_review_api_v1_portal_clinician_records__identifier__reviews_post",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Identifier"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClinicianReviewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicianReview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Patient portal"
+        ],
+        "summary": "Clinician Reviews",
+        "operationId": "clinician_reviews_api_v1_portal_clinician_records__identifier__reviews_get",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Identifier"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ClinicianReview"
+                  },
+                  "title": "Response Clinician Reviews Api V1 Portal Clinician Records  Identifier  Reviews Get"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -2549,6 +2946,145 @@
         ],
         "title": "ClinicalReport"
       },
+      "ClinicianAssessment": {
+        "properties": {
+          "record": {
+            "$ref": "#/components/schemas/Record"
+          },
+          "patient_name": {
+            "type": "string",
+            "title": "Patient Name"
+          },
+          "patient_report": {
+            "$ref": "#/components/schemas/PatientReport"
+          },
+          "technical_report": {
+            "$ref": "#/components/schemas/ClinicalReport"
+          }
+        },
+        "type": "object",
+        "required": [
+          "record",
+          "patient_name",
+          "patient_report",
+          "technical_report"
+        ],
+        "title": "ClinicianAssessment"
+      },
+      "ClinicianRegistration": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "pattern": "^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$",
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 12,
+            "title": "Password"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "registration_code": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 24,
+            "title": "Registration Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "password",
+          "name",
+          "registration_code"
+        ],
+        "title": "ClinicianRegistration"
+      },
+      "ClinicianReview": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "clinician_name": {
+            "type": "string",
+            "title": "Clinician Name"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created"
+          },
+          "observations": {
+            "type": "string",
+            "title": "Observations"
+          },
+          "requested_information": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Requested Information"
+          },
+          "suggested_investigations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Suggested Investigations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "clinician_name",
+          "created",
+          "observations",
+          "requested_information",
+          "suggested_investigations"
+        ],
+        "title": "ClinicianReview"
+      },
+      "ClinicianReviewInput": {
+        "properties": {
+          "observations": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Observations",
+            "default": ""
+          },
+          "requested_information": {
+            "items": {
+              "type": "string",
+              "maxLength": 500,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Requested Information"
+          },
+          "suggested_investigations": {
+            "items": {
+              "type": "string",
+              "maxLength": 500,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Suggested Investigations"
+          }
+        },
+        "type": "object",
+        "title": "ClinicianReviewInput"
+      },
       "ConsensusView": {
         "properties": {
           "mode": {
@@ -3081,6 +3617,7 @@
           "stage": {
             "type": "string",
             "enum": [
+              "retrieval",
               "specialist",
               "verification"
             ],
@@ -3864,6 +4401,17 @@
       },
       "PatientReport": {
         "properties": {
+          "report_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Id"
+          },
           "assessed_at": {
             "type": "string",
             "format": "date-time",
@@ -4010,6 +4558,15 @@
           "name": {
             "type": "string",
             "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "patient",
+              "clinician"
+            ],
+            "title": "Role",
+            "default": "patient"
           }
         },
         "type": "object",
@@ -4957,6 +5514,52 @@
         ],
         "title": "SampleCase"
       },
+      "ShareRequest": {
+        "properties": {
+          "clinician_email": {
+            "type": "string",
+            "maxLength": 254,
+            "pattern": "^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$",
+            "title": "Clinician Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clinician_email"
+        ],
+        "title": "ShareRequest"
+      },
+      "ShareView": {
+        "properties": {
+          "clinician_id": {
+            "type": "string",
+            "title": "Clinician Id"
+          },
+          "clinician_name": {
+            "type": "string",
+            "title": "Clinician Name"
+          },
+          "clinician_email": {
+            "type": "string",
+            "maxLength": 254,
+            "pattern": "^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$",
+            "title": "Clinician Email"
+          },
+          "shared_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Shared At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clinician_id",
+          "clinician_name",
+          "clinician_email",
+          "shared_at"
+        ],
+        "title": "ShareView"
+      },
       "Specialist": {
         "properties": {
           "id": {
@@ -5098,6 +5701,15 @@
             "type": "array",
             "maxItems": 20,
             "title": "Finding Ids"
+          },
+          "contradictory_finding_ids": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Contradictory Finding Ids"
           },
           "missing_ids": {
             "items": {

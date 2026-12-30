@@ -2,6 +2,7 @@
 import asyncio
 from datetime import datetime, timezone
 from email.message import EmailMessage
+import json
 import os
 from pathlib import Path
 import secrets
@@ -10,15 +11,16 @@ import ssl
 import sqlite3
 from threading import BoundedSemaphore
 from time import time
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import quote
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, ValidationError, model_validator
 
 from app.report.patient import PatientIntake, PatientReport, safety_warning
 from app.report.pdf import render_patient_pdf
+from app.report.schemas import ClinicalReport
 from ..errors import ApiProblem
 from .documents import TYPES, extract
 from .store import RESET_SECONDS, SESSION_SECONDS, digest, password_hash, password_matches
@@ -42,6 +44,10 @@ class Registration(Credentials):
     name: Name
 
 
+class ClinicianRegistration(Registration):
+    registration_code: Annotated[str, Field(min_length=24, max_length=128)]
+
+
 class Recovery(BaseModel):
     email: Email
 
@@ -54,6 +60,7 @@ class Reset(BaseModel):
 class Profile(BaseModel):
     email: str
     name: str
+    role: Literal["patient", "clinician"] = "patient"
 
 
 class Rename(BaseModel):
@@ -93,6 +100,49 @@ class Document(Record):
     corrected: str | None
 
 
+class ShareRequest(BaseModel):
+    clinician_email: Email
+
+
+class ShareView(BaseModel):
+    clinician_id: str
+    clinician_name: str
+    clinician_email: Email
+    shared_at: datetime
+
+
+ReviewText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
+ReviewItem = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+class ClinicianReviewInput(BaseModel):
+    observations: ReviewText = ""
+    requested_information: list[ReviewItem] = Field(default_factory=list, max_length=10)
+    suggested_investigations: list[ReviewItem] = Field(default_factory=list, max_length=10)
+
+    @model_validator(mode="after")
+    def require_content(self):
+        if not (self.observations or self.requested_information or self.suggested_investigations):
+            raise ValueError("Enter an observation or request.")
+        return self
+
+
+class ClinicianReview(BaseModel):
+    id: UUID
+    clinician_name: str
+    created: datetime
+    observations: str
+    requested_information: list[str]
+    suggested_investigations: list[str]
+
+
+class ClinicianAssessment(BaseModel):
+    record: Record
+    patient_name: str
+    patient_report: PatientReport
+    technical_report: ClinicalReport
+
+
 def store(request):
     result = getattr(request.app.state, "portal", None)
     if result is None:
@@ -107,7 +157,23 @@ def account(request: Request):
     return row
 
 
-Owner = Annotated[sqlite3.Row, Depends(account)]
+def patient_account(request: Request):
+    row = account(request)
+    if row["role"] != "patient":
+        raise ApiProblem(403, "patient_account_required", "This operation requires a patient account.")
+    return row
+
+
+def clinician_account(request: Request):
+    row = account(request)
+    if row["role"] != "clinician":
+        raise ApiProblem(403, "clinician_account_required", "This operation requires a clinician account.")
+    return row
+
+
+Owner = Annotated[sqlite3.Row, Depends(patient_account)]
+Clinician = Annotated[sqlite3.Row, Depends(clinician_account)]
+SignedIn = Annotated[sqlite3.Row, Depends(account)]
 
 
 def throttle(request, action, key="", limit=8, seconds=300):
@@ -127,7 +193,7 @@ def cookie(request, response, token):
 
 
 def profile(row):
-    return Profile(email=row["email"], name=row["name"])
+    return Profile(email=row["email"], name=row["name"], role=row["role"])
 
 
 @router.post("/register", status_code=201)
@@ -137,12 +203,30 @@ def register(body: Registration, request: Request, response: Response) -> Profil
     owner = uuid4().hex
     try:
         with db.db() as con:
-            con.execute("INSERT INTO accounts VALUES (?,?,?,?)",
+            con.execute("INSERT INTO accounts(id,email,name,password,role) VALUES (?,?,?,?, 'patient')",
                         (owner, body.email, body.name, password_hash(body.password)))
     except sqlite3.IntegrityError:
         raise ApiProblem(409, "registration_unavailable", "Unable to register with that email.") from None
     cookie(request,response,db.session(owner,previous=request.cookies.get(COOKIE)))
-    return Profile(email=body.email,name=body.name)
+    return Profile(email=body.email,name=body.name,role="patient")
+
+
+@router.post("/clinician/register", status_code=201)
+def register_clinician(body: ClinicianRegistration, request: Request, response: Response) -> Profile:
+    throttle(request, "register-clinician", limit=5)
+    expected = os.environ.get("MEDAGENTX_PORTAL_CLINICIAN_INVITE_CODE")
+    if not expected or not secrets.compare_digest(body.registration_code, expected):
+        raise ApiProblem(403, "clinician_registration_unavailable", "Clinician registration is not authorized.")
+    db = store(request)
+    owner = uuid4().hex
+    try:
+        with db.db() as con:
+            con.execute("INSERT INTO accounts(id,email,name,password,role) VALUES (?,?,?,?, 'clinician')",
+                        (owner, body.email, body.name, password_hash(body.password)))
+    except sqlite3.IntegrityError:
+        raise ApiProblem(409, "registration_unavailable", "Unable to register with that email.") from None
+    cookie(request, response, db.session(owner, previous=request.cookies.get(COOKIE)))
+    return Profile(email=body.email, name=body.name, role="clinician")
 
 
 @router.post("/login")
@@ -165,15 +249,15 @@ def logout(request: Request, response: Response):
 
 
 @router.get("/profile")
-def get_profile(owner: Owner) -> Profile:
+def get_profile(owner: SignedIn) -> Profile:
     return profile(owner)
 
 
 @router.post("/profile")
-def rename(body: Rename, request: Request, owner: Owner) -> Profile:
+def rename(body: Rename, request: Request, owner: SignedIn) -> Profile:
     with store(request).db() as db:
         db.execute("UPDATE accounts SET name=? WHERE id=?", (body.name,owner["id"]))
-    return Profile(email=owner["email"],name=body.name)
+    return Profile(email=owner["email"], name=body.name, role=owner["role"])
 
 
 def revoke(db, owner):
@@ -182,7 +266,7 @@ def revoke(db, owner):
 
 
 @router.post("/password",status_code=204)
-def change_password(body: PasswordChange, request: Request, owner: Owner):
+def change_password(body: PasswordChange, request: Request, owner: SignedIn):
     throttle(request,"password",owner["id"])
     if not password_matches(body.current_password,owner["password"]):
         raise ApiProblem(403,"wrong_password","Current password is incorrect.")
@@ -258,7 +342,17 @@ def reset(body: Reset,request: Request):
 
 
 def project(row):
-    return Record(id=row["id"],kind=row["kind"],title=row["title"],state=row["state"],media=row["media"],
+    title = row["title"]
+    if row["kind"] == "assessment" and "patient" in row.keys() and row["patient"]:
+        try:
+            patient_report = PatientReport.model_validate_json(row["patient"])
+        except ValidationError:
+            pass
+        else:
+            complaint = patient_report.facts.get("Chief complaint", "").strip()
+            if complaint:
+                title = complaint[:160]
+    return Record(id=row["id"],kind=row["kind"],title=title,state=row["state"],media=row["media"],
                   created=datetime.fromtimestamp(row["created"],timezone.utc))
 
 
@@ -273,7 +367,7 @@ def lookup(request, owner, identifier):
 def records(request: Request, owner: Owner) -> list[Record]:
     with store(request).db() as db:
         return [project(row) for row in db.execute(
-            "SELECT id,kind,title,state,media,created FROM records WHERE owner=? ORDER BY created DESC",(owner["id"],))]
+            "SELECT id,kind,title,state,media,created,patient FROM records WHERE owner=? ORDER BY created DESC",(owner["id"],))]
 
 
 @router.post("/documents", status_code=201, openapi_extra={"requestBody":{"required":True,"content":{
@@ -369,7 +463,7 @@ def submit(body: Assessment,request: Request,owner: Owner) -> Receipt:
                          patient.model_dump_json() if patient else None,owner["id"],ident))
     try:
         app.manager.submit(submission,request.state.request_id,on_finish=finished)
-    except Exception:
+    except ValidationError:
         with db.db() as con:
             con.execute("DELETE FROM records WHERE owner=? AND id=?",(owner["id"],ident))
         raise
@@ -397,3 +491,141 @@ def report(identifier: UUID,request: Request,owner: Owner) -> PatientReport:
 def pdf(identifier: UUID,request: Request,owner: Owner):
     return Response(render_patient_pdf(saved_patient(request,owner,identifier)),media_type="application/pdf",
                     headers={"Content-Disposition":'attachment; filename="medagentx-medical-assessment.pdf"'})
+
+
+def assessment_row(request, owner, identifier):
+    row = lookup(request, owner, identifier)
+    if row["kind"] != "assessment" or not row["report"] or not row["patient"]:
+        raise ApiProblem(404, "assessment_unavailable", "Assessment unavailable.")
+    return row
+
+
+def review_view(row):
+    return ClinicianReview(
+        id=row["id"], clinician_name=row["clinician_name"],
+        created=datetime.fromtimestamp(row["created"], timezone.utc),
+        observations=row["observations"],
+        requested_information=json.loads(row["requested_information"]),
+        suggested_investigations=json.loads(row["suggested_investigations"]),
+    )
+
+
+@router.post("/records/{identifier}/shares", status_code=201)
+def share_assessment(identifier: UUID, body: ShareRequest, request: Request, owner: Owner) -> ShareView:
+    throttle(request, "assessment-share", owner["id"], limit=10)
+    row = assessment_row(request, owner, identifier)
+    try:
+        PatientReport.model_validate_json(row["patient"])
+        ClinicalReport.model_validate_json(row["report"])
+    except ValidationError:
+        raise ApiProblem(409, "report_unavailable", "A validated patient report is unavailable.") from None
+    db = store(request)
+    with db.db() as con:
+        clinician = con.execute("SELECT id,name,email FROM accounts WHERE email=? AND role='clinician'",
+                                (body.clinician_email,)).fetchone()
+        if clinician is None:
+            raise ApiProblem(404, "clinician_unavailable", "No clinician account is available for that email.")
+        now = time()
+        con.execute("""INSERT INTO assessment_shares(record_id,patient_id,clinician_id,shared_at,revoked_at)
+            VALUES (?,?,?,?,NULL) ON CONFLICT(record_id,clinician_id) DO UPDATE SET
+            patient_id=excluded.patient_id, shared_at=excluded.shared_at, revoked_at=NULL""",
+                    (str(identifier), owner["id"], clinician["id"], now))
+    return ShareView(clinician_id=clinician["id"], clinician_name=clinician["name"],
+                     clinician_email=clinician["email"], shared_at=datetime.fromtimestamp(now, timezone.utc))
+
+
+@router.get("/records/{identifier}/shares")
+def assessment_shares(identifier: UUID, request: Request, owner: Owner) -> list[ShareView]:
+    assessment_row(request, owner, identifier)
+    with store(request).db() as db:
+        rows = db.execute("""SELECT a.id AS clinician_id,a.name AS clinician_name,a.email AS clinician_email,
+            s.shared_at FROM assessment_shares s JOIN accounts a ON a.id=s.clinician_id
+            WHERE s.record_id=? AND s.patient_id=? AND s.revoked_at IS NULL ORDER BY s.shared_at""",
+                          (str(identifier), owner["id"])).fetchall()
+    return [ShareView(clinician_id=row["clinician_id"], clinician_name=row["clinician_name"],
+                      clinician_email=row["clinician_email"],
+                      shared_at=datetime.fromtimestamp(row["shared_at"], timezone.utc)) for row in rows]
+
+
+@router.delete("/records/{identifier}/shares/{clinician_id}", status_code=204)
+def revoke_assessment_share(identifier: UUID, clinician_id: str, request: Request, owner: Owner):
+    assessment_row(request, owner, identifier)
+    with store(request).db() as db:
+        changed = db.execute("""UPDATE assessment_shares SET revoked_at=? WHERE record_id=? AND patient_id=?
+            AND clinician_id=? AND revoked_at IS NULL""",
+                             (time(), str(identifier), owner["id"], clinician_id)).rowcount
+        if not changed:
+            raise ApiProblem(404, "share_unavailable", "Assessment sharing is not active.")
+
+
+@router.get("/records/{identifier}/reviews")
+def patient_reviews(identifier: UUID, request: Request, owner: Owner) -> list[ClinicianReview]:
+    assessment_row(request, owner, identifier)
+    with store(request).db() as db:
+        rows = db.execute("""SELECT r.*,a.name AS clinician_name FROM clinician_reviews r
+            JOIN accounts a ON a.id=r.clinician_id WHERE r.record_id=? AND r.patient_id=? ORDER BY r.created""",
+                          (str(identifier), owner["id"])).fetchall()
+    return [review_view(row) for row in rows]
+
+
+def shared_assessment(request, clinician, identifier):
+    with store(request).db() as db:
+        row = db.execute("""SELECT r.*,a.name AS patient_name FROM assessment_shares s
+            JOIN records r ON r.id=s.record_id AND r.owner=s.patient_id
+            JOIN accounts a ON a.id=s.patient_id
+            WHERE s.record_id=? AND s.clinician_id=? AND s.revoked_at IS NULL AND r.kind='assessment'""",
+                         (str(identifier), clinician["id"])).fetchone()
+    if row is None or not row["report"] or not row["patient"]:
+        raise ApiProblem(404, "shared_assessment_unavailable", "Shared assessment unavailable.")
+    return row
+
+
+@router.get("/clinician/records")
+def clinician_records(request: Request, clinician: Clinician) -> list[Record]:
+    with store(request).db() as db:
+        rows = db.execute("""SELECT r.id,r.kind,r.title,r.created,r.state,r.media,r.patient FROM assessment_shares s
+            JOIN records r ON r.id=s.record_id AND r.owner=s.patient_id
+            WHERE s.clinician_id=? AND s.revoked_at IS NULL AND r.kind='assessment'
+            AND r.report IS NOT NULL AND r.patient IS NOT NULL ORDER BY s.shared_at DESC""",
+                          (clinician["id"],)).fetchall()
+    return [project(row) for row in rows]
+
+
+@router.get("/clinician/records/{identifier}")
+def clinician_assessment(identifier: UUID, request: Request, clinician: Clinician) -> ClinicianAssessment:
+    row = shared_assessment(request, clinician, identifier)
+    try:
+        patient_report = PatientReport.model_validate_json(row["patient"])
+        technical_report = ClinicalReport.model_validate_json(row["report"])
+    except Exception:
+        raise ApiProblem(409, "report_invalid", "The stored assessment could not be validated.") from None
+    return ClinicianAssessment(record=project(row), patient_name=row["patient_name"],
+                               patient_report=patient_report, technical_report=technical_report)
+
+
+@router.post("/clinician/records/{identifier}/reviews", status_code=201)
+def add_clinician_review(identifier: UUID, body: ClinicianReviewInput, request: Request,
+                         clinician: Clinician) -> ClinicianReview:
+    throttle(request, "clinician-review", clinician["id"], limit=20)
+    row = shared_assessment(request, clinician, identifier)
+    review_id = str(uuid4())
+    created = time()
+    with store(request).db() as db:
+        db.execute("""INSERT INTO clinician_reviews(id,record_id,patient_id,clinician_id,created,observations,
+            requested_information,suggested_investigations) VALUES (?,?,?,?,?,?,?,?)""",
+                   (review_id, str(identifier), row["owner"], clinician["id"], created, body.observations,
+                    json.dumps(body.requested_information, ensure_ascii=False),
+                    json.dumps(body.suggested_investigations, ensure_ascii=False)))
+        saved = db.execute("""SELECT r.*,a.name AS clinician_name FROM clinician_reviews r
+            JOIN accounts a ON a.id=r.clinician_id WHERE r.id=?""", (review_id,)).fetchone()
+    return review_view(saved)
+
+
+@router.get("/clinician/records/{identifier}/reviews")
+def clinician_reviews(identifier: UUID, request: Request, clinician: Clinician) -> list[ClinicianReview]:
+    shared_assessment(request, clinician, identifier)
+    with store(request).db() as db:
+        rows = db.execute("""SELECT r.*,a.name AS clinician_name FROM clinician_reviews r
+            JOIN accounts a ON a.id=r.clinician_id WHERE r.record_id=? ORDER BY r.created""",
+                          (str(identifier),)).fetchall()
+    return [review_view(row) for row in rows]

@@ -2204,6 +2204,7 @@
           "stage": {
             "type": "string",
             "enum": [
+              "retrieval",
               "specialist",
               "verification"
             ],
@@ -2965,6 +2966,17 @@
       },
       "PatientReport": {
         "properties": {
+          "report_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Id"
+          },
           "assessed_at": {
             "type": "string",
             "format": "date-time",
@@ -4035,6 +4047,15 @@
             "type": "array",
             "maxItems": 20,
             "title": "Finding Ids"
+          },
+          "contradictory_finding_ids": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Contradictory Finding Ids"
           },
           "missing_ids": {
             "items": {

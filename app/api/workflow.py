@@ -307,7 +307,7 @@ class WorkflowService:
         options = submission.options
         mocked = submission.mode == "mock"
         if submission.mode == "local":
-            from app.local_patient import DEMONSTRATION_NOTICE, NOTICE
+            from app.local_patient import CUSTOM_DEMONSTRATION_NOTICE, CUSTOM_DEMONSTRATION_STAGE, DEMONSTRATION_NOTICE, NOTICE
 
             if self.local_patient is None or submission.intake is None:
                 raise ValueError("Local execution requires a synthetic intake and authorized runner.")
@@ -321,7 +321,8 @@ class WorkflowService:
             if (report.execution.consensus_mode != options.consensus or report.execution.critic_mode != options.critic
                     or result["metadata"]["attempt_count"] > estimate):
                 raise ValueError("Local execution does not match the approved workflow.")
-            notice = DEMONSTRATION_NOTICE if options.profile == "evidence-grounded" else NOTICE
+            notice = (CUSTOM_DEMONSTRATION_NOTICE if approval.get("stage") == CUSTOM_DEMONSTRATION_STAGE
+                      else DEMONSTRATION_NOTICE if options.profile == "evidence-grounded" else NOTICE)
             return self._result(run_id, report, result["metadata"], "local", report.case.case_id, notice)
         if submission.intake is not None and not submission.offline_patient:
             from .patient_live import run_approved

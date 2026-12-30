@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints,
 ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 MODEL_ID_PATTERN = r"^(?:(?:models|tunedModels)/)?[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
 ModelId = Annotated[str, StringConstraints(strip_whitespace=True, pattern=MODEL_ID_PATTERN)]
-Seconds = Annotated[float, Field(ge=0.001, le=3600, allow_inf_nan=False)]
+Seconds = Annotated[float, Field(ge=0.001, le=4500, allow_inf_nan=False)]
 Attempts = Annotated[int, Field(ge=1, le=6)]
 
 

@@ -119,6 +119,7 @@ AtMostTwenty = Annotated[list[Nonblank], Field(max_length=20)]
 class SynthesisChoice(AgentOutput):
     hypothesis_id: Nonblank
     finding_ids: AtMostTwenty = Field(default_factory=list)
+    contradictory_finding_ids: AtMostTwenty = Field(default_factory=list)
     missing_ids: AtMostTwenty = Field(default_factory=list)
     evidence: list[EvidenceUse] = Field(default_factory=list, max_length=20)
 

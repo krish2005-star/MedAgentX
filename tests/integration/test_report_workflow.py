@@ -50,6 +50,9 @@ def test_actual_demo_scenarios(scenario, status, source):
         assert report.consensus.debate_rounds == 1
         assert report.hypothesis_order == "upstream_priority"
         assert report.critic.coverage.reverified == 3
+        assert any(item.specialist_claim_ids for item in report.evidence.values())
+        assert all(any(origin.stage == "retrieval" for origin in item.origins)
+                   for item in report.evidence.values())
     if scenario == "unreverified":
         assert report.critic.coverage.not_reverified == 3
         assert report.critic.coverage.reverified == 0
@@ -64,7 +67,7 @@ def test_actual_demo_scenarios(scenario, status, source):
     if scenario == "semantic":
         assert report.critic.coverage.verdict_counts == {"insufficient": 3}
         assert report.critic.coverage.checked_fraction_of_selected == 1
-        assert report.critic.coverage.checked_fraction_of_eligible == 3 / 9
+        assert report.critic.coverage.checked_fraction_of_eligible == 3 / 7
     if scenario == "upstream-failure":
         assert report.planner is None
         assert report.case.original_text == CASES["case_002"]
@@ -297,6 +300,7 @@ def test_semantic_support_and_opposition_have_separate_backlinks():
                          consensus=ConsensusConfig(mode="deterministic"), critic=CriticConfig(mode="cove"))
     report = result["report"]
     assert report.validation_status == "passed"
+    assert any(ref.supporting_claim_ids or ref.opposing_claim_ids for ref in report.evidence.values())
     assert any(ref.supporting_claim_ids for ref in report.evidence.values())
     assert any(ref.opposing_claim_ids for ref in report.evidence.values())
     for ref in report.evidence.values():

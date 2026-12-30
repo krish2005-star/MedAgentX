@@ -28,18 +28,16 @@ def test_d1_canonical_findings_are_projected_without_fabricating_agreement(d1):
                            chief_complaint="Cough, wheezing, and shortness of breath",
                            symptoms="Reports asthma and intermittent wheezing.")
     result = patient_report(d1, intake, datetime.now(timezone.utc))
-    lines = result.sections["Consolidated assessment"]
-    assert len([line for line in lines if line.startswith("Specialist-reported claim")]) == 5
-    assert any(line.startswith("Shared limitation") and
+    lines = result.sections["Overall integrated clinical assessment"]
+    assert len([line for line in lines if line.startswith("A possible interpretation")]) == 5
+    assert any(line.startswith("A shared limitation") and
                "No retrieved graph references" in line for line in lines)
-    assert not any(line.startswith("Shared structured specialist claim") for line in lines)
-    assert "No exact shared structured clinical claim was recorded." in lines
-    assert any("2 potential disagreement flag(s)" in line for line in lines)
+    assert not any("Specialist" in line for line in lines)
+    assert any("2 possible disagreement item(s)" in line for line in lines)
     assert all(entry.original_assessment.assessment not in "\n".join(lines)
                for entry in d1.specialists if entry.original_assessment)
-    assert "No validated differential assessment is available." in lines
-    assert "Evidence support has not been established for this assessment." in lines
-    assert not result.sections["Possible conditions"]
+    assert result.sections["Possible medical conditions"] == ["No validated possible-condition assessment is available."]
+    assert any("Evidence support has not been established for this assessment." in line for line in lines)
 
     from app.report.pdf import render_patient_pdf
     pdf = render_patient_pdf(result)
@@ -47,8 +45,8 @@ def test_d1_canonical_findings_are_projected_without_fabricating_agreement(d1):
     renderer = shutil.which("pdftotext")
     if renderer:
         text = check_output([renderer, "-", "-"], input=pdf).decode()
-        assert "Shared limitation" in text
-        assert "No validated differential assessment is available." in text
+        assert "A shared limitation" in text
+        assert "No validated possible-condition assessment is available." in text
 
 
 def test_projection_omits_inactive_claim(d1):
@@ -65,7 +63,9 @@ def test_projection_omits_inactive_claim(d1):
 
 def test_projection_does_not_invent_consensus_when_unavailable(d1):
     controlled = d1.model_copy(update={"consensus": None})
-    assert consolidated_findings(controlled, {}) == []
+    assert consolidated_findings(controlled, {}) == [
+        "A validated integrated clinical summary is not available from this assessment."
+    ]
 
 
 def test_exact_shared_clinical_item_is_labelled_as_claim_not_validation(d1):
@@ -85,6 +85,6 @@ def test_exact_shared_clinical_item_is_labelled_as_claim_not_validation(d1):
         "items": {**d1.items, item.id: shared_item}, "consensus": shared_summary
     })
     lines = consolidated_findings(controlled, {})
-    assert any(line.startswith("Shared structured specialist claim") and
-               view.original.text in line and "Not semantically checked." in line for line in lines)
-    assert "No exact shared structured clinical claim was recorded." not in lines
+    assert any(line.startswith("A conclusion recorded by the combined assessment") and
+               view.original.text in line for line in lines)
+    assert not any("specialist claim" in line.casefold() for line in lines)

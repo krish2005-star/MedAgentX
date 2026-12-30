@@ -44,7 +44,8 @@ class Store:
         with self.db() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL,
-                    name TEXT NOT NULL, password TEXT NOT NULL);
+                    name TEXT NOT NULL, password TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'patient'
+                    CHECK(role IN ('patient','clinician')));
                 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, owner TEXT NOT NULL, expires REAL NOT NULL);
                 CREATE TABLE IF NOT EXISTS resets (token TEXT PRIMARY KEY, owner TEXT NOT NULL, expires REAL NOT NULL);
                 CREATE TABLE IF NOT EXISTS throttle (bucket TEXT PRIMARY KEY, hits INTEGER NOT NULL, expires REAL NOT NULL);
@@ -52,7 +53,22 @@ class Store:
                     kind TEXT NOT NULL, title TEXT NOT NULL, created REAL NOT NULL, state TEXT NOT NULL,
                     media TEXT, data BLOB, extracted TEXT, corrected TEXT, report TEXT, patient TEXT);
                 CREATE INDEX IF NOT EXISTS records_owner ON records(owner, created);
+                CREATE TABLE IF NOT EXISTS assessment_shares (
+                    record_id TEXT NOT NULL, patient_id TEXT NOT NULL, clinician_id TEXT NOT NULL,
+                    shared_at REAL NOT NULL, revoked_at REAL,
+                    PRIMARY KEY(record_id, clinician_id));
+                CREATE INDEX IF NOT EXISTS active_shares_clinician
+                    ON assessment_shares(clinician_id, revoked_at, shared_at);
+                CREATE TABLE IF NOT EXISTS clinician_reviews (
+                    id TEXT PRIMARY KEY, record_id TEXT NOT NULL, patient_id TEXT NOT NULL,
+                    clinician_id TEXT NOT NULL, created REAL NOT NULL, observations TEXT NOT NULL,
+                    requested_information TEXT NOT NULL, suggested_investigations TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS clinician_reviews_record
+                    ON clinician_reviews(record_id, created);
             """)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(accounts)")}
+            if "role" not in columns:
+                db.execute("ALTER TABLE accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'patient'")
             db.execute("UPDATE records SET state='interrupted' WHERE state='pending'")
 
     @contextmanager

@@ -48,12 +48,12 @@ def assessment_progress(report: ClinicalReport) -> dict:
 def retrieval_message(progress: dict) -> str:
     if progress["evidence_returned"]:
         if not progress["specialist_outputs_validated"]:
-            return ("Medical reference information was retrieved. The AI assessment could not be completed and "
+            return ("Medical reference information was retrieved. The assessment could not be completed and "
                     "validated, so this report cannot establish whether those references support an explanation.")
-        return ("Medical reference information was retrieved. Retrieved material can provide background "
-                "and does not confirm a diagnosis.")
+        return ("Medical reference information was retrieved. These sources can provide background "
+                "but do not confirm a diagnosis.")
     if progress["retrieval_succeeded"]:
-        return "The search ran and returned no medical references for this assessment."
+        return "The search for medical references ran but found none for this assessment."
     if progress["retrieval_attempted"]:
         return "The search for medical references could not be completed."
-    return "The workflow did not search for medical references for this assessment."
+    return "No medical-reference search was performed for this assessment."

@@ -714,7 +714,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "specialist" | "verification";
+            stage: "retrieval" | "specialist" | "verification";
             /** Specialist */
             specialist: string;
             /** Question Id */
@@ -952,6 +952,8 @@ export interface components {
         };
         /** PatientReport */
         PatientReport: {
+            /** Report Id */
+            report_id?: string | null;
             /**
              * Assessed At
              * Format: date-time
@@ -1328,6 +1330,8 @@ export interface components {
             hypothesis_id: string;
             /** Finding Ids */
             finding_ids?: string[];
+            /** Contradictory Finding Ids */
+            contradictory_finding_ids?: string[];
             /** Missing Ids */
             missing_ids?: string[];
             /** Evidence */

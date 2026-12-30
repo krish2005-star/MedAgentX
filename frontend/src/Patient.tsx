@@ -93,35 +93,38 @@ export function PatientIntake({available, localAvailable=false, active, onSubmit
 }
 
 export function PatientAssessment({report,onPDF,run,clinicalReport}:{
-  report:Models['PatientReport'];onPDF:()=>void;run?:Models['RunStatus'];clinicalReport?:Models['ClinicalReport']
+  report:Models['PatientReport'];onPDF?:()=>void;run?:Models['RunStatus'];clinicalReport?:Models['ClinicalReport']
 }) {
+  void run
+  void clinicalReport
+  const safetyHeading='Urgency and important safety concerns'
+  const safety=report.sections[safetyHeading]??(report.urgent_warning?[report.urgent_warning]:[
+    'No specific urgency warning was generated from the submitted information. This does not rule out an urgent condition.',
+  ])
+  const sections=Object.entries(report.sections).filter(([name])=>name!==safetyHeading)
+  const hasUnifiedReferenceSection=sections.some(([name])=>name==='Medical references and limitations')
   return <article className="card patient-report">
-    <div className="section-heading report-heading"><h2>Medical assessment</h2><button className="primary" onClick={onPDF}><FileDown size={18}/>Download medical PDF</button></div>
-    <p>Synthetic case · {new Date(report.assessed_at).toLocaleDateString(undefined,{timeZone:'UTC'})}</p>
-    {report.notice&&<p className="notice">{report.notice}</p>}
-    {run?.execution_mode==='local'&&<section><h3>Local workflow execution</h3>
-      <p>Profile: {run.configuration.profile??'Custom'}</p>
-      <p>Local model invocations: {run.workflow?.model_attempt_count??'Pending'}</p>
-      {run.workflow&&<ul>{Object.entries(run.workflow.stages)
-        .filter(([,stage])=>stage.attempt_count>0)
-        .map(([name,stage])=><li key={name}>{name}: local model · {stage.status} ({stage.attempt_count} invocation{stage.attempt_count===1?'':'s'})</li>)}</ul>}
-      {run.configuration.consensus==='deterministic'&&<p>Consensus: deterministic aggregation · {clinicalReport?.execution.consensus_status??'Awaiting report'}</p>}
-      {run.configuration.critic==='deterministic'&&<p>Critic: structural and provenance checks · {clinicalReport?.critic.structural_status??'Awaiting report'}. Medical claims remain semantically unverified.</p>}
-    </section>}
-    {report.urgent_warning&&<div className="danger" role="alert"><strong>Urgency and safety</strong><p>{report.urgent_warning}</p></div>}
+    <div className="section-heading report-heading"><h2>Medical assessment</h2>{onPDF&&<button className="primary" onClick={onPDF}><FileDown size={18}/>Download medical PDF</button>}</div>
+    <p>Assessment date: {new Date(report.assessed_at).toLocaleDateString(undefined,{timeZone:'UTC'})} (UTC) · Synthetic case</p>
+    {report.report_id&&<p className="muted">Report ID: <code>{report.report_id}</code></p>}
+    <section className={`patient-report-section${report.urgent_warning?' danger':''}`} role={report.urgent_warning?'alert':undefined}>
+      <h3>{safetyHeading}</h3>{safety.map((value,index)=><p key={index}>{value}</p>)}
+    </section>
     <p>{report.assessment_status}</p>
-    <section><h3>Patient-reported information</h3>
+    {report.notice&&<p className="notice">{report.notice}</p>}
+    <section className="patient-report-section"><h3>Complete patient-provided information</h3>
       <dl>{Object.entries(report.facts).map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
     </section>
-    {Object.entries(report.sections).map(([name,values])=><details key={name}
-      open={name==='Clinical summary'||name==='Consolidated assessment'||name==='Limitations'}>
-      <summary>{name}{name==='Possible conditions'?' (differential diagnosis)':''}</summary>
+    {sections.map(([name,values])=><section className="patient-report-section" key={name}>
+      <h3>{name}</h3>
       {values.length ? values.map((value,index)=><p key={index}>{value}</p>):<p>No information available.</p>}
-    </details>)}
-    <details><summary>Medical references</summary>
+      {name==='Medical references and limitations'&&Object.entries(report.references).length>0&&<ul>{Object.entries(report.references).map(([title,url])=>
+        <li key={title}><a href={url} target="_blank" rel="noreferrer">{title}</a></li>)}</ul>}
+    </section>)}
+    {!hasUnifiedReferenceSection&&<section className="patient-report-section"><h3>Evidence references</h3>
       {Object.entries(report.references).length ? <ul>{Object.entries(report.references).map(([title,url])=>
         <li key={title}><a href={url} target="_blank" rel="noreferrer">{title}</a></li>)}</ul>
         :<p>No supporting reference is available for this assessment.</p>}
-    </details>
+    </section>}
   </article>
 }

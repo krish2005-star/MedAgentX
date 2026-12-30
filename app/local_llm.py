@@ -34,6 +34,10 @@ ARCHIVE = f"{RUNTIME_NAME}-bin-ubuntu-x64.tar.gz"
 SERVER_SHA = "415e483af981489a1c6a30e1b5ca47c9b52af48d31f6a28b357d27327706ddae"
 TEMPLATE_SHA = "57f1fd00f0013a2be96aa79b857391f27e23df5b5f847072b524c897e24d0361"
 MAX_RESPONSE_BYTES = 65_536
+DIAGNOSTICS_VERSION = "d-custom-private-response-diagnostics-v1"
+DIAGNOSTIC_RESPONSE_BYTES = 12_288
+DIAGNOSTIC_DISPATCH_LIMIT = 9
+REFINEMENT_DIAGNOSTIC_DISPATCH_LIMIT = 17
 OUTPUT_CAPS = {"planner": 768, "consensus": 1536, "critic_answer": 1536,
                "critic_compare": 1536, "critic_refine_1": 1024, "critic_recheck_1": 768}
 NONTHINKING_SAMPLING = {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0, "seed": 17}
@@ -101,8 +105,8 @@ class LocalLimits:
 
     def __post_init__(self):
         for value, lower, upper in ((self.context, 512, 16_384), (self.request_input, 1, 12_288),
-                                    (self.request_output, 1, 1536), (self.workflow_input, 1, 120_000),
-                                    (self.workflow_output, 1, 16_384), (self.calls, 1, 13),
+                                    (self.request_output, 1, 1536), (self.workflow_input, 1, 208_896),
+                                    (self.workflow_output, 1, 20_224), (self.calls, 1, 17),
                                     (self.threads, 1, 8), (self.startup_seconds, 1, 120)):
             if type(value) is not int or not lower <= value <= upper:
                 raise ValueError("Invalid local resource limit.")
@@ -174,8 +178,114 @@ def _finite_metric(value):
     return value if type(value) in (int, float) and math.isfinite(value) and value >= 0 else None
 
 
+def _schema_fingerprint(schema):
+    schema_json = json.dumps(schema.model_json_schema(), sort_keys=True, separators=(",", ":"))
+    return sha256(schema_json.encode()).hexdigest()
+
+
+class PrivateResponseDiagnostics:
+    """Bounded owner-only synthetic-run diagnostics, separate from reports and logs."""
+
+    def __init__(self, directory, *, capture_raw=False, max_dispatches=DIAGNOSTIC_DISPATCH_LIMIT,
+                 max_response_bytes=DIAGNOSTIC_RESPONSE_BYTES):
+        self.directory = Path(directory)
+        self.capture_raw = capture_raw
+        self.max_dispatches = max_dispatches
+        self.max_response_bytes = max_response_bytes
+        self.count = 0
+        self.last_dispatch_id = None
+        self.pending = {}
+        if (type(capture_raw) is not bool or type(max_dispatches) is not int
+                or not 1 <= max_dispatches <= REFINEMENT_DIAGNOSTIC_DISPATCH_LIMIT
+                or type(max_response_bytes) is not int or not 1 <= max_response_bytes <= DIAGNOSTIC_RESPONSE_BYTES):
+            raise ValueError("Invalid private response diagnostics limits.")
+        self.directory.mkdir(mode=0o700, parents=False, exist_ok=False)
+        metadata = self.directory.lstat()
+        if (not self.directory.is_dir() or self.directory.is_symlink()
+                or metadata.st_uid != os.getuid() or metadata.st_mode & 0o077):
+            raise LocalModelError("local_integrity")
+
+    def _write(self, name, data):
+        path = self.directory / name
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(descriptor, "wb") as target:
+            target.write(data)
+            target.flush()
+            os.fsync(target.fileno())
+
+    def begin(self, *, stage, schema_sha256, cap):
+        if self.count >= self.max_dispatches:
+            raise LocalModelError("local_budget")
+        self.count += 1
+        dispatch_id = f"dispatch-{self.count:02d}"
+        self.last_dispatch_id = dispatch_id
+        self.pending[dispatch_id] = {"stage": stage, "schema_sha256": schema_sha256, "cap": cap}
+        return dispatch_id
+
+    def response(self, dispatch_id, *, raw, termination, stop, truncated, produced, json_state):
+        pending = self.pending.pop(dispatch_id)
+        raw_bytes = raw.encode("utf-8", "replace")
+        event = {
+            "diagnostics_version": DIAGNOSTICS_VERSION,
+            "dispatch_id": dispatch_id, **pending,
+            "response_length_bytes": len(raw_bytes),
+            "response_length_characters": len(raw),
+            "output_tokens": produced,
+            "native_stop_type": stop if stop in ("eos", "word", "limit") else None,
+            "native_truncated": truncated if type(truncated) is bool else None,
+            "termination_reason": termination,
+            "json_state": json_state,
+            "raw_capture_enabled": self.capture_raw,
+        }
+        if self.capture_raw:
+            captured = raw_bytes[:self.max_response_bytes]
+            event["raw_file"] = f"{dispatch_id}.raw"
+            event["raw_captured_bytes"] = len(captured)
+            event["raw_truncated"] = len(captured) != len(raw_bytes)
+            self._write(event["raw_file"], captured)
+        self._write(f"{dispatch_id}.json", json.dumps(event, sort_keys=True, separators=(",", ":")).encode())
+        return dispatch_id
+
+    def failure(self, dispatch_id, termination, *, partial=""):
+        pending = self.pending.pop(dispatch_id, None)
+        if pending is None:
+            return
+        partial_bytes = partial.encode("utf-8", "replace")
+        event = {
+            "diagnostics_version": DIAGNOSTICS_VERSION,
+            "dispatch_id": dispatch_id, **pending,
+            "response_length_bytes": len(partial_bytes),
+            "response_length_characters": len(partial),
+            "termination_reason": termination,
+            "json_state": "partial_stream" if partial else "not_returned",
+            "raw_capture_enabled": self.capture_raw,
+        }
+        if self.capture_raw and partial:
+            captured = partial_bytes[:self.max_response_bytes]
+            event["raw_file"] = f"{dispatch_id}.raw"
+            event["raw_captured_bytes"] = len(captured)
+            event["raw_truncated"] = len(captured) != len(partial_bytes)
+            self._write(event["raw_file"], captured)
+        self._write(f"{dispatch_id}.json", json.dumps(event, sort_keys=True, separators=(",", ":")).encode())
+
+    def validation_failure(self, *, stage, schema_sha256, category, locations):
+        if self.last_dispatch_id is None:
+            return
+        event = {
+            "diagnostics_version": DIAGNOSTICS_VERSION,
+            "dispatch_id": self.last_dispatch_id,
+            "stage": stage,
+            "schema_sha256": schema_sha256,
+            "validation_category": category,
+            "error_locations": locations[:32],
+        }
+        self._write(f"{self.last_dispatch_id}.validation.json",
+                    json.dumps(event, sort_keys=True, separators=(",", ":")).encode())
+
+
 class LocalRuntime:
-    def __init__(self, limits=LocalLimits(), *, root=INSTALL, optimized=False, qualification=False, constrained=False):
+    def __init__(self, limits=LocalLimits(), *, root=INSTALL, optimized=False, qualification=False,
+                 constrained=False, diagnostics: PrivateResponseDiagnostics | None = None):
         if qualification and not optimized:
             raise ValueError("Qualification requires an optimized local runtime.")
         if constrained and not qualification:
@@ -184,7 +294,9 @@ class LocalRuntime:
         self.optimized = optimized
         self.qualification = qualification
         self.constrained = constrained
+        self.diagnostics = diagnostics
         self.last_dispatch = False
+        self.last_partial_response = ""
         self.root = root
         self.process = None
         self.client = None
@@ -326,7 +438,7 @@ class LocalRuntime:
         self.close()
 
     def provenance(self):
-        return {"model_id": self.model_id, "model_revision": self.model_revision, "quantization": "Q4_K_M",
+        result = {"model_id": self.model_id, "model_revision": self.model_revision, "quantization": "Q4_K_M",
                 "model_sha256": MODEL_SHA, "runtime_version": "b8787", "runtime_revision": RUNTIME_REVISION,
                 "runtime_archive_sha256": RUNTIME_SHA, "runtime_server_sha256": SERVER_SHA,
                 "template_sha256": self.template_sha256, "load_latency_seconds": self.load_seconds,
@@ -335,6 +447,13 @@ class LocalRuntime:
                 "workflow_generation_defaults": {**NONTHINKING_SAMPLING, "enable_thinking": False},
                 "dispatches": self.dispatched, "attempts": list(self.history),
                 "input_tokens_reserved": self.input_reserved, "output_tokens_reserved": self.output_reserved}
+        if self.diagnostics is not None:
+            result["response_diagnostics"] = {
+                "version": DIAGNOSTICS_VERSION,
+                "dispatches_recorded": self.diagnostics.count,
+                "raw_capture_enabled": self.diagnostics.capture_raw,
+            }
+        return result
 
     def _post(self, path, body, deadline):
         response = self.client.post(path, json=body, timeout=max(0.001, deadline - monotonic()))
@@ -392,17 +511,25 @@ class LocalRuntime:
 
     def __call__(self, request):
         self.last_dispatch = False
+        if self.diagnostics is not None:
+            self.diagnostics.last_dispatch_id = None
         if request.model != self.model_id or request.wire_guard is not None:
             raise LocalModelError("local_integrity")
-        cap = 768 if request.stage.startswith("debate_") else OUTPUT_CAPS.get(request.stage, 1024)
+        stage = request.stage
+        if stage.startswith("consensus_reassessment_"):
+            cap = OUTPUT_CAPS["consensus"]
+        elif stage.startswith("critic_reverification_"):
+            cap = OUTPUT_CAPS.get(stage.removeprefix("critic_reverification_"), 1024)
+        else:
+            cap = 768 if stage.startswith("debate_") else OUTPUT_CAPS.get(stage, 1024)
         cap = min(cap, self.limits.request_output, request.max_output_tokens or self.limits.request_output)
         if self.optimized:
             input_limit, output_limit, time_limit = stage_limits(request.stage, qualification=self.qualification)
             if issubclass(request.schema, CompactSpecialistOutput):
                 output_limit = SPECIALIST_OUTPUT_CAP
             return self.generate(request.prompt, request.schema, min(cap, output_limit),
-                                 min(request.timeout, time_limit), input_limit=input_limit)
-        return self.generate(request.prompt, request.schema, cap, request.timeout)
+                                 min(request.timeout, time_limit), input_limit=input_limit, stage=request.stage)
+        return self.generate(request.prompt, request.schema, cap, request.timeout, stage=request.stage)
 
     def _admit_encoded_request(self, count, cap, deadline):
         """Hook for a separately authorized whole-attempt reservation."""
@@ -410,7 +537,7 @@ class LocalRuntime:
     def _budget_usage(self):
         return self.dispatched, self.input_reserved, self.output_reserved
 
-    def generate(self, prompt, schema, cap, seconds, *, thinking=False, input_limit=None):
+    def generate(self, prompt, schema, cap, seconds, *, thinking=False, input_limit=None, stage="unknown"):
         self.last_dispatch = False
         if (not isinstance(prompt, str) or not prompt.strip() or len(prompt.encode()) > 131_072
                 or type(cap) is not int or not 1 <= cap <= self.limits.request_output):
@@ -431,6 +558,7 @@ class LocalRuntime:
                     "cache_prompt": False}
             if thinking:
                 args.update(temperature=0.6, top_p=0.95)
+            schema_sha256 = _schema_fingerprint(schema) if schema is not None else None
             if schema is not None and self.constrained and issubclass(schema, ConstrainedOutput):
                 args["grammar"] = grammar(schema)
                 self.last_metrics["grammar_sha256"] = sha256(args["grammar"].encode()).hexdigest()
@@ -443,7 +571,16 @@ class LocalRuntime:
             self.last_dispatch = True
             self.input_reserved += count
             self.output_reserved += cap
-            payload, final, first = self._completion(args, deadline, cap)
+            diagnostic_id = (self.diagnostics.begin(stage=stage, schema_sha256=schema_sha256, cap=cap)
+                             if self.diagnostics is not None and schema is not None else None)
+            try:
+                payload, final, first = self._completion(args, deadline, cap)
+            except LocalModelError as error:
+                if diagnostic_id is not None:
+                    self.diagnostics.failure(diagnostic_id, str(error), partial=self.last_partial_response)
+                self.last_partial_response = ""
+                raise
+            self.last_partial_response = ""
             if self.qualification:
                 self._qualification_evidence(response=payload, terminal={key: final.get(key) for key in ("stop", "stop_type", "truncated", "tokens_evaluated", "tokens_predicted")})
         self._sample_memory()
@@ -462,24 +599,41 @@ class LocalRuntime:
         self.history.append(self.last_metrics)
         usage = {"input_tokens": count, "output_tokens": produced, "total_tokens": count + produced}
         stop = final.get("stop_type")
+        raw_response = payload
         if self.qualification and schema is not None:
             self.last_metrics["structured_diagnostics"] = structured_diagnostics(payload, schema, stop, produced, cap)
         finished = stop in ("eos", "word") and final.get("truncated") is False and bool(payload.strip())
         if not thinking and ("<think>" in payload or "</think>" in payload):
             finished = False
+        json_state = "not_applicable"
         if schema is not None and finished:
             try:
                 payload = strict_json(payload)
+                json_state = "valid_json"
             except (ValueError, RecursionError):
                 finished = False
+                json_state = "invalid_json"
+        elif schema is not None:
+            json_state = "incomplete_or_invalid"
+        if self.diagnostics is not None and schema is not None:
+            termination = ("token_limit" if stop == "limit" else "truncated" if final.get("truncated") is True
+                           else "complete" if finished else "invalid_or_incomplete")
+            self.diagnostics.response(diagnostic_id, raw=raw_response, termination=termination, stop=stop,
+                                      truncated=final.get("truncated"), produced=produced, json_state=json_state)
         return ModelResponse(payload if finished else None, usage, self.model_revision, invalid=not finished,
                              finish_reason="STOP" if finished else "MAX_TOKENS" if stop == "limit" else None)
+
+    def record_validation_failure(self, *, stage, schema, category, locations):
+        if self.diagnostics is not None:
+            self.diagnostics.validation_failure(stage=stage, schema_sha256=_schema_fingerprint(schema),
+                                                category=category, locations=locations)
 
     def _qualification_evidence(self, **fields):
         pass
 
     def _completion(self, args, deadline, cap):
         chunks, first, final, length = [], None, None, 0
+        self.last_partial_response = ""
         with self.client.stream("POST", "/completion", json=args, timeout=max(0.001, deadline - monotonic())) as response:
             response.raise_for_status()
             for line in response.iter_lines():
@@ -502,9 +656,11 @@ class LocalRuntime:
                     first = first or monotonic()
                     length += len(content.encode())
                     if length > min(MAX_RESPONSE_BYTES, cap * 128):
+                        self.last_partial_response = "".join(chunks)
                         self.kill()
                         raise LocalModelError("local_integrity")
                     chunks.append(content)
+                    self.last_partial_response = "".join(chunks)
                     if self.qualification:
                         self._qualification_evidence(response="".join(chunks))
                 if event.get("stop") is True:

@@ -88,15 +88,29 @@ def test_offline_patient_prepared_replay_and_unmatched(monkeypatch):
             patient = client.get(url + "/patient-report").json()
             assert result_kind in patient["notice"]
             assert patient["facts"]["Age"] == str(fields["age"])
-            assert patient["references"] and patient["sections"]["Relevant retrieved medical information"]
-            assert not any("Fixture" in line for line in patient["sections"]["Possible conditions"])
+            evidence_context = patient["sections"]["Medical references and limitations"]
+            assert evidence_context
+            assert patient["references"]
+            assert all(url.startswith("https://") for url in patient["references"].values())
+            retrieved_titles = [title for title in patient["references"]
+                                if not title.startswith("American Heart Association · Warning signs")]
+            assert not retrieved_titles or any(title in "\n".join(evidence_context) for title in retrieved_titles)
+            assert not any("Fixture" in line for line in patient["sections"]["Possible medical conditions"])
             assert client.get(url + "/patient-report/pdf").content.startswith(b"%PDF-")
             research = client.get(url + "/report").json()
             assert research["validation_status"] == "passed"
             if case_id is None:
                 assert state["workflow"]["model_attempt_count"] == 0
-                assert not patient["sections"]["Possible conditions"]
-                assert not patient["sections"]["Specialist assessments"]
+                assert patient["sections"]["Possible medical conditions"] == [
+                    "No validated possible-condition assessment is available."
+                ]
+                assert patient["sections"]["Medical references and limitations"]
+                integrated = " ".join(patient["sections"]["Overall integrated clinical assessment"]).casefold()
+                assert "a complete assessment is not available for the information provided" in integrated
+                assert "No validated possible-condition assessment is available." in " ".join(
+                    patient["sections"]["Possible medical conditions"]
+                )
+                assert "a complete assessment is not available" in patient["assessment_status"].casefold()
             elif case_id in {"case_003", "case_059"}:
                 assert patient["urgent_warning"] == EMERGENCY
                 assert "Cardiology" in research["planner"]["selected_specialists"]

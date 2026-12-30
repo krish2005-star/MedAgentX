@@ -51,6 +51,8 @@ class Source:
     rights: str
     accessed_on: str
     document_sha256: str
+    source_record_sha256: str | None = None
+    source_identifiers: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -64,7 +66,7 @@ class Chunk:
     specialties: tuple[str, ...]
 
     def reference(self) -> dict:
-        return {
+        result = {
             "evidence_id": self.evidence_id,
             "document_id": self.source.document_id,
             "title": self.source.title,
@@ -76,6 +78,11 @@ class Chunk:
             "section": self.section,
             "words": [self.start_word, self.end_word],
         }
+        if self.source.source_record_sha256 is not None:
+            result["source_record_sha256"] = self.source.source_record_sha256
+        if self.source.source_identifiers:
+            result["source_identifiers"] = dict(self.source.source_identifiers)
+        return result
 
 
 @dataclass(frozen=True)
@@ -131,6 +138,8 @@ def load_corpus(path: Path = DEFAULT_CORPUS) -> Corpus:
             source = Source(
                 identifier, title, publisher, url, _required_text(document.get("rights", rights), 500),
                 _required_text(document.get("accessed_on", accessed_on), 50), digest(parts),
+                _optional_digest(document.get("source_record_sha256")),
+                _optional_identifiers(document.get("source_identifiers")),
             )
             sources.append(source)
             sections.extend((source, label, body, roles) for label, body in sorted(parts.items()))
@@ -148,6 +157,25 @@ def _required_text(value: str, limit: int) -> str:
     if not value or len(value) > limit:
         raise ValueError("Invalid source text.")
     return value
+
+
+def _optional_digest(value):
+    if value is None:
+        return None
+    if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value):
+        raise ValueError("Invalid source-record fingerprint.")
+    return value
+
+
+def _optional_identifiers(value):
+    if value is None:
+        return ()
+    if (not isinstance(value, dict) or len(value) > 8
+            or any(not isinstance(key, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", key)
+                   or not isinstance(item, str) or not item or len(item) > 200
+                   for key, item in value.items())):
+        raise ValueError("Invalid source identifiers.")
+    return tuple(sorted(value.items()))
 
 
 def chunk_corpus(corpus: Corpus, size: int, overlap: int) -> tuple[Chunk, ...]:

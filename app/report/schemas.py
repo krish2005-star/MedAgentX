@@ -78,7 +78,7 @@ class ClaimView(AgentOutput):
 
 
 class EvidenceOrigin(AgentOutput):
-    stage: Literal["specialist", "verification"]
+    stage: Literal["retrieval", "specialist", "verification"]
     specialist: str
     question_id: str | None = None
     retrieved_for_verification: bool = False
@@ -208,7 +208,9 @@ class ClinicalReport(AgentOutput):
                 "Invalid safety attribution.")
         _ensure((self.source == "execution_only") == (self.status in ("validation_failed", "failed_upstream"))
                 and (self.source == "single_specialist") == (len(successful) == 1)
-                and (self.source != "execution_only" or not (self.items or self.evidence or self.issues or successful)),
+                and (self.source != "execution_only" or not (self.items or self.issues or successful)
+                     and all(not (item.specialist_claim_ids or item.supporting_claim_ids or item.opposing_claim_ids)
+                             for item in self.evidence.values())),
                 "Invalid selected report source.")
         if self.consensus:
             summary = self.consensus
@@ -226,7 +228,8 @@ class ClinicalReport(AgentOutput):
                         and set(summary.synthesis.priority_missing_ids) <= self.items.keys()
                         and all(choice.hypothesis_id in self.items
                                 and self.items[choice.hypothesis_id].kind == "hypothesis"
-                                and set(choice.finding_ids + choice.missing_ids) <= self.items.keys()
+                                and set(choice.finding_ids + choice.contradictory_finding_ids
+                                        + choice.missing_ids) <= self.items.keys()
                                 and all(ref.evidence_id in self.evidence and ref.specialist in successful
                                         for ref in choice.evidence) for choice in summary.synthesis.hypotheses),
                         "Invalid synthesis references.")

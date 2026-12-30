@@ -29,6 +29,7 @@ class RetrievalConfig:
     timeout_seconds: float = 5
     all_specialties: bool = False
     dense: DenseConfig | None = None
+    drug_label_path: Path | None = None
 
     def __post_init__(self):
         if self.mode not in set(MODES) | BGE_MODES or type(self.top_k) is not int or not 1 <= self.top_k <= 20:
@@ -41,6 +42,8 @@ class RetrievalConfig:
             raise ValueError("Invalid evidence-context byte limit.")
         if not math.isfinite(self.timeout_seconds) or not 0 < self.timeout_seconds <= 60:
             raise ValueError("Invalid retrieval timeout.")
+        if self.drug_label_path is not None and not isinstance(self.drug_label_path, Path):
+            raise ValueError("Drug-label retrieval requires an explicit local corpus path.")
 
 
 @dataclass(frozen=True)
@@ -84,6 +87,24 @@ class RetrievalSession:
         self.provenance = {}
         self.stages = {}
         self.excerpts_by_role = {}
+        self.drug_index = None
+        self.drug_index_error = None
+        self.drug_stages = {}
+
+    def get_drug_index(self):
+        if self.config.drug_label_path is None:
+            return None
+        if self.drug_index_error is not None:
+            raise RetrievalError(self.drug_index_error)
+        if self.drug_index is None:
+            try:
+                from .drugs import DrugLabelIndex
+
+                self.drug_index = DrugLabelIndex(self.config.drug_label_path)
+            except RetrievalError as exc:
+                self.drug_index_error = exc.reason
+                raise
+        return self.drug_index
 
     def get_index(self) -> EvidenceIndex:
         if self.index_error is not None:
@@ -127,6 +148,10 @@ class RetrievalSession:
         started = clock()
         deadline = min(run_deadline, started + self.config.timeout_seconds)
         hits = []
+        regular_hits = []
+        drug_lookup = None
+        drug_error = None
+        drug_hits = []
         try:
             if started >= deadline:
                 raise RetrievalError("retrieval_timeout")
@@ -143,7 +168,17 @@ class RetrievalSession:
                                       expired=lambda: clock() >= deadline)
             else:
                 hits = index.retrieve(query, role_filter, self.config.mode, self.config.top_k)
-            context = build_context(hits, self.config.context_bytes)
+            regular_hits = hits
+            try:
+                drug_index = self.get_drug_index()
+                if drug_index is not None:
+                    drug_lookup = drug_index.lookup(case)
+            except RetrievalError as exc:
+                drug_error = exc.reason
+            drug_hits = list(drug_lookup.hits) if drug_lookup is not None else []
+            # Medication label excerpts are first so the shared byte budget does not
+            # silently displace all medication-specific source context.
+            context = build_context(drug_hits + regular_hits, self.config.context_bytes)
             if clock() >= deadline:
                 raise RetrievalError("retrieval_timeout")
         except RetrievalError as exc:
@@ -158,11 +193,30 @@ class RetrievalSession:
             "reason": measured.reason,
             "latency_seconds": measured.latency_seconds,
             "context_bytes": len(measured.payload.encode()),
-            "candidate_evidence_ids": [hit.chunk.evidence_id for hit in hits] if measured.status != "unavailable" else [],
+            "candidate_evidence_ids": [hit.chunk.evidence_id for hit in drug_hits + regular_hits]
+            if measured.status != "unavailable" else [],
             "retrieved_evidence_ids": [hit.chunk.evidence_id for hit in context.hits],
             "sources": [hit.chunk.reference() for hit in context.hits],
             "citation_status": "no_assessment",
         }
+        if self.config.drug_label_path is not None:
+            drug_ids = {hit.chunk.evidence_id for hit in drug_hits}
+            included_drug_ids = [hit.chunk.evidence_id for hit in context.hits
+                                 if hit.chunk.evidence_id in drug_ids]
+            drug_status = drug_lookup.status if drug_lookup is not None else "unavailable"
+            if drug_lookup is not None and drug_lookup.hits and not included_drug_ids:
+                drug_status = "not_in_context_limit"
+            self.drug_stages[role] = {
+                **(drug_lookup.metadata() if drug_lookup is not None else {
+                    "version": "openfda-local-label-retrieval-v1", "status": "unavailable",
+                    "corpus_sha256": None, "file_sha256": None, "reported_count": 0,
+                    "truncated": False, "medications": [],
+                }),
+                "reason": drug_error,
+                "context_evidence_ids": included_drug_ids,
+            }
+            self.stages[role]["drug_label_status"] = drug_status
+            self.stages[role]["drug_label_evidence_ids"] = included_drug_ids
         if self.config.dense is not None and measured.status != "unavailable":
             self.stages[role]["ranking"] = self.index.last_ranking
         return measured
@@ -172,7 +226,7 @@ class RetrievalSession:
             self.index.close()
 
     def metadata(self) -> dict:
-        return {
+        result = {
             "mode": self.config.mode,
             **({"all_specialties": True} if self.config.all_specialties else {}),
             "top_k": self.config.top_k,
@@ -188,3 +242,10 @@ class RetrievalSession:
             "provenance": self.index.provenance() if self.index is not None else self.provenance,
             "specialists": self.stages,
         }
+        if self.config.drug_label_path is not None:
+            result["drug_labels"] = {
+                "version": "openfda-local-label-retrieval-v1",
+                "configured_path": "private-local-corpus",
+                "specialists": self.drug_stages,
+            }
+        return result

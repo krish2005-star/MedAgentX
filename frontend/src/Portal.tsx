@@ -4,6 +4,7 @@ import {Activity, ClipboardPlus, FileText, History, LogOut, UploadCloud, UserRou
 import {PatientAssessment} from './Patient'
 import type {Models} from './api'
 import type {components} from './portal-contracts'
+import {isPortalAssessmentTerminal} from './portal-status'
 import './style.css'
 import './portal.css'
 
@@ -11,7 +12,10 @@ type Types=components['schemas']
 type Profile=Types['Profile']
 type RecordEntry=Types['Record']
 type DocumentEntry=Types['Document']
-type Page='Home'|'Assessment'|'Upload'|'Reports'|'History'|'Profile'
+type Page='Home'|'Assessment'|'Upload'|'Reports'|'History'|'Shared'|'Profile'
+type Review=Types['ClinicianReview']
+type Share=Types['ShareView']
+type ClinicianAssessment=Types['ClinicianAssessment']
 const base='/api/v1/portal'
 class Failure extends Error {
   constructor(public status:number,message:string){super(message)}
@@ -162,7 +166,7 @@ function App(){
   const [user,setUser]=useState<Profile>()
   const [loading,setLoading]=useState(true)
   const [token,setToken]=useState(()=>new URLSearchParams(location.hash.slice(1)).get('reset')??'')
-  const [auth,setAuth]=useState<'login'|'register'|'forgot'|'reset'>(()=>token?'reset':'login')
+  const [auth,setAuth]=useState<'login'|'register'|'clinician-register'|'forgot'|'reset'>(()=>token?'reset':'login')
   const [page,setPage]=useState<Page>('Home')
   const [records,setRecords]=useState<RecordEntry[]>([])
   const [opened,setOpened]=useState('')
@@ -175,8 +179,13 @@ function App(){
   const [busy,setBusy]=useState(false)
   const [local,setLocal]=useState(false)
   const [transferred,setTransferred]=useState('')
+  const [sharedRecords,setSharedRecords]=useState<RecordEntry[]>([])
+  const [clinicianAssessment,setClinicianAssessment]=useState<ClinicianAssessment>()
+  const [reviews,setReviews]=useState<Review[]>([])
+  const [shares,setShares]=useState<Share[]>([])
   function clear(){
-    setUser(undefined);setRecords([]);setOpened('');setDocument(undefined);setPatient(undefined)
+    setUser(undefined);setRecords([]);setSharedRecords([]);setOpened('');setDocument(undefined);setPatient(undefined)
+    setClinicianAssessment(undefined);setReviews([]);setShares([])
     setPage('Home');setWarning('');setSearch('');setNotice('');setLocal(false);setTransferred('')
   }
   function fail(e:unknown){
@@ -185,36 +194,61 @@ function App(){
   }
   useEffect(()=>{
     if(location.hash.startsWith('#reset=')){history.replaceState(null,'',location.pathname);setLoading(false);return}
-    void json<Profile>('/profile').then(setUser).catch(e=>{if(e.status!==401)setError(e.message)}).finally(()=>setLoading(false))
+    void json<Profile>('/profile').then(profile=>{setUser(profile);if(profile.role==='clinician')setPage('Shared')})
+      .catch(e=>{if(e.status!==401)setError(e.message)}).finally(()=>setLoading(false))
   },[])
   useEffect(()=>{
     if(!user)return
     let active=true
     async function refresh(){
       try{
-        const items=await json<RecordEntry[]>('/records')
-        if(active)setRecords(items)
+        const items=await json<RecordEntry[]>(user?.role==='clinician'?'/clinician/records':'/records')
+        if(active){if(user?.role==='clinician')setSharedRecords(items);else setRecords(items)}
       }catch(e){if(active)fail(e)}
     }
     void refresh()
     const timer=setInterval(()=>void refresh(),2500)
-    void json<{local_available:boolean}>('/assessment-options').then(r=>{if(active)setLocal(r.local_available)}).catch(()=>{})
+    if(user.role==='patient')void json<{local_available:boolean}>('/assessment-options').then(r=>{if(active)setLocal(r.local_available)}).catch(()=>{})
     return ()=>{active=false;clearInterval(timer)}
   },[user])
-  const pageRecords=records.filter(record=>page==='History'?record.kind==='assessment':
+  const pageRecords=user?.role==='clinician'?sharedRecords:records.filter(record=>page==='History'?record.kind==='assessment':
     page==='Reports'?record.kind==='document':false)
   const selected=pageRecords.find(record=>record.id===opened)
   useEffect(()=>{
-    if(!selected||selected.kind!=='assessment'||['pending','failed','interrupted'].includes(selected.state))return
+    if(user?.role!=='patient'||!selected||selected.kind!=='assessment'||!isPortalAssessmentTerminal(selected.state)||
+      ['failed','interrupted','validation_failed'].includes(selected.state))return
     let active=true
     void json<Models['PatientReport']>(`/records/${selected.id}/report`).then(r=>{if(active)setPatient(r)}).catch(e=>{if(active)fail(e)})
     return ()=>{active=false}
-  },[selected?.id,selected?.state])
+  },[user?.role,selected?.id,selected?.state])
+  useEffect(()=>{
+    if(user?.role!=='patient'||!selected||selected.kind!=='assessment'||!patient)return
+    let active=true
+    void json<Share[]>(`/records/${selected.id}/shares`).then(value=>{if(active)setShares(value)}).catch(e=>{if(active)fail(e)})
+    const refreshReviews=()=>void json<Review[]>(`/records/${selected.id}/reviews`)
+      .then(value=>{if(active)setReviews(value)}).catch(e=>{if(active)fail(e)})
+    refreshReviews()
+    const timer=setInterval(refreshReviews,2500)
+    return ()=>{active=false;clearInterval(timer)}
+  },[user?.role,selected?.id,selected?.kind,patient?.report_id])
+  useEffect(()=>{
+    if(user?.role!=='clinician'||page!=='Shared'||!opened)return
+    let active=true
+    void Promise.all([
+      json<ClinicianAssessment>(`/clinician/records/${opened}`),
+      json<Review[]>(`/clinician/records/${opened}/reviews`),
+    ]).then(([assessment,history])=>{if(active){setClinicianAssessment(assessment);setReviews(history)}}).catch(e=>{if(active)fail(e)})
+    return ()=>{active=false}
+  },[user?.role,page,opened])
   async function action(operation:()=>Promise<void>){
     setBusy(true);setError('');setNotice('')
     try{await operation()}catch(e){fail(e)}finally{setBusy(false)}
   }
   function open(item:RecordEntry){
+    if(user?.role==='clinician'){
+      setPage('Shared');setOpened(item.id);setDocument(undefined);setPatient(undefined);setClinicianAssessment(undefined);setReviews([])
+      return
+    }
     setPage(item.kind==='assessment'?'History':'Reports');setOpened(item.id);setDocument(undefined);setPatient(undefined)
     if(item.kind==='document')void json<DocumentEntry>(`/records/${item.id}/document`)
       .then(setDocument).catch(fail)
@@ -226,29 +260,35 @@ function App(){
     void action(async()=>{
       if(auth==='forgot'){await request('/forgot-password','POST',values);setNotice('If the account exists and delivery is configured, a reset link will be sent.');return}
       if(auth==='reset'){await request('/reset-password','POST',{...values,token});setToken('');setAuth('login');setNotice('Password updated. Sign in with your new password.');return}
-      setUser(await json<Profile>('/'+auth,'POST',values))
+      const path=auth==='clinician-register'?'/clinician/register':'/'+auth
+      const profile=await json<Profile>(path,'POST',values)
+      setUser(profile);setPage(profile.role==='clinician'?'Shared':'Home')
     })
   }
   const banners=<>{error&&<p className="danger" role="alert">{error}</p>}{notice&&<p className="notice" role="status">{notice}</p>}</>
   if(loading)return <main className="portal-auth"><p role="status">Loading patient portal…</p></main>
   if(!user)return <main className="portal-auth"><div className="portal-auth-info"><Activity size={40}/><h1>MedAgentX</h1>
     <p>Review synthetic assessments and organize medical reports in your private workspace.</p></div>
-    <section className="card"><h2>{{login:'Sign in',register:'Create an account',forgot:'Forgot password',reset:'Reset password'}[auth]}</h2>
+    <section className="card"><h2>{{login:'Sign in',register:'Create an account','clinician-register':'Authorized clinician registration',forgot:'Forgot password',reset:'Reset password'}[auth]}</h2>
       {banners}<form className="form" key={auth} onSubmit={authSubmit}>
-        {auth==='register'&&<label>Name<input name="name" autoComplete="name" required maxLength={80}/></label>}
+        {(auth==='register'||auth==='clinician-register')&&<label>Name<input name="name" autoComplete="name" required maxLength={80}/></label>}
         {auth!=='reset'&&<label>Email<input name="email" type="email" autoComplete="email" required maxLength={254}/></label>}
+        {auth==='clinician-register'&&<label>Clinician registration code<input name="registration_code" type="password" required minLength={24} maxLength={128} autoComplete="off"/></label>}
         {auth!=='forgot'&&<label>{auth==='reset'?'New password':'Password'}<input name="password" type="password"
           autoComplete={auth==='login'?'current-password':'new-password'} required minLength={auth==='login'?1:12} maxLength={128}/></label>}
-        <button className="primary" disabled={busy}>{{login:'Sign in',register:'Register',forgot:'Send reset link',reset:'Set password'}[auth]}</button>
+        <button className="primary" disabled={busy}>{{login:'Sign in',register:'Register','clinician-register':'Register clinician account',forgot:'Send reset link',reset:'Set password'}[auth]}</button>
       </form>
       <div className="toolbar">
         {auth!=='login'&&<button onClick={()=>{setAuth('login');setError('');setNotice('')}}>Back to sign in</button>}
         {auth==='login'&&<><button onClick={()=>{setAuth('register');setError('');setNotice('')}}>Create account</button>
+          <button onClick={()=>{setAuth('clinician-register');setError('');setNotice('')}}>Clinician access</button>
           <button onClick={()=>{setAuth('forgot');setError('');setNotice('')}}>Forgot password</button></>}
       </div>
     </section>
   </main>
-  const links:[Page,string,ReactNode][]=[
+  const links:[Page,string,ReactNode][]=user.role==='clinician'?[
+    ['Shared','Shared assessments',<FileText key="icon" size={19}/>],['Profile','Profile',<UserRound key="icon" size={19}/>],
+  ]:[
     ['Home','Overview',<Activity key="icon" size={19}/>],['Assessment','Start Health Assessment',<ClipboardPlus key="icon" size={19}/>],
     ['Upload','Upload Hospital Report',<UploadCloud key="icon" size={19}/>],['Reports','My Medical Reports',<FileText key="icon" size={19}/>],
     ['History','Assessment History',<History key="icon" size={19}/>],['Profile','Profile',<UserRound key="icon" size={19}/>],
@@ -264,14 +304,14 @@ function App(){
       <small>{new Date(record.created).toLocaleDateString()} · {record.state.replaceAll('_',' ')}</small></span></button></li>
   })}</ul>
   return <div className="shell"><aside className="sidebar"><div className="identity"><span className="mark"><Activity size={23}/></span>
-    <div><strong>MedAgentX</strong><small>Patient portal</small></div></div>
-    <nav aria-label="Patient navigation">{links.map(([id,label,icon])=><button key={id} aria-current={page===id?'page':undefined}
+    <div><strong>MedAgentX</strong><small>{user.role==='clinician'?'Clinician workspace':'Patient portal'}</small></div></div>
+    <nav aria-label={user.role==='clinician'?'Clinician navigation':'Patient navigation'}>{links.map(([id,label,icon])=><button key={id} aria-current={page===id?'page':undefined}
       onClick={()=>navigate(id)}>{icon}{label}</button>)}</nav></aside>
     <main><header className="top"><span>{user.name}</span><button onClick={()=>void action(async()=>{await request('/logout','POST');clear();setAuth('login')})}><LogOut size={17}/> Sign out</button></header>
       <div className="content portal-content">{banners}
       <p className="muted">Use synthetic information only. Assessments require qualified clinical review.</p>
-      <h1>{page==='Home'?'Your health workspace':links.find(x=>x[0]===page)?.[1]}</h1>
-      {page==='Home'&&<><div className="portal-welcome"><h2>Welcome, {user.name}</h2><div className="toolbar">
+      <h1>{user.role==='clinician'&&page==='Shared'?'Shared assessments':page==='Home'?'Your health workspace':links.find(x=>x[0]===page)?.[1]}</h1>
+      {user.role==='patient'&&page==='Home'&&<><div className="portal-welcome"><h2>Welcome, {user.name}</h2><div className="toolbar">
         <button className="primary" onClick={()=>navigate('Assessment')}>Start Health Assessment</button>
         <button onClick={()=>navigate('Upload')}>Upload Hospital Report</button></div></div>
         <section className="card"><h2>Recent reports</h2>{records.length?rows(records.slice(0,5)):<p>No reports yet.</p>}</section></>}
@@ -295,7 +335,29 @@ function App(){
           return succeeded
         }}/>}
         {patient&&<><PatientAssessment report={patient} onPDF={()=>void download(`/records/${opened}/pdf`,'medagentx-medical-assessment.pdf')}/>
-          <button onClick={()=>void download(`/records/${opened}/report`,'medagentx-patient-report.json')}>Download report JSON</button></>}
+          <button onClick={()=>void download(`/records/${opened}/report`,'medagentx-patient-report.json')}>Download report JSON</button>
+          <section className="card"><h2>Share this assessment with a clinician</h2>
+            <p>Only the clinician account you name can view this assessment. You can revoke access at any time.</p>
+            <form className="toolbar" onSubmit={e=>{
+              e.preventDefault();const form=e.currentTarget;const email=String(new FormData(form).get('clinician_email')??'')
+              void action(async()=>{
+                await json<Share>(`/records/${opened}/shares`,'POST',{clinician_email:email})
+                setShares(await json<Share[]>(`/records/${opened}/shares`));form.reset();setNotice('Assessment shared with this clinician account.')
+              })
+            }}><label>Clinician account email<input name="clinician_email" type="email" required maxLength={254}/></label>
+              <button className="primary" disabled={busy}>Share assessment</button></form>
+            {shares.length?<ul>{shares.map(share=><li key={share.clinician_id}>{share.clinician_name} ({share.clinician_email}) · shared {new Date(share.shared_at).toLocaleString()}
+              <button onClick={()=>void action(async()=>{
+                await request(`/records/${opened}/shares/${share.clinician_id}`,'DELETE')
+                setShares(shares.filter(item=>item.clinician_id!==share.clinician_id));setNotice('Clinician access revoked.')
+              })}>Revoke access</button></li>)}</ul>:<p>This assessment is not shared with a clinician.</p>}
+          </section>
+          <section className="card"><h2>Clinician feedback</h2>{reviews.length?reviews.map(item=><article className="card" key={item.id}>
+            <p>{item.clinician_name} · {new Date(item.created).toLocaleString()}</p>{item.observations&&<p>{item.observations}</p>}
+            {item.requested_information.map(value=><p key={value}>Information requested: {value}</p>)}
+            {item.suggested_investigations.map(value=><p key={value}>Investigation to discuss: {value}</p>)}
+          </article>):<p>No clinician feedback has been recorded.</p>}</section>
+        </>}
         {opened&&<button onClick={()=>{if(window.confirm('Delete this report?'))void action(async()=>{
           await request(`/records/${opened}`,'DELETE');setRecords(records.filter(r=>r.id!==opened));setOpened('');setDocument(undefined);setPatient(undefined)
         })}}>Delete report</button>}
@@ -310,6 +372,45 @@ function App(){
         }}><h2>Change password</h2><label>Current password<input name="current_password" type="password" autoComplete="current-password" required maxLength={128}/></label>
         <label>New password<input name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128}/></label>
         <button disabled={busy}>Update password</button></form></div>}
+      {user.role==='clinician'&&page==='Shared'&&<>
+        <section className="card"><h2>Assessments shared with you</h2>
+          {pageRecords.length?rows(pageRecords):<p>No patient has shared an assessment with this account.</p>}
+        </section>
+        {clinicianAssessment&&<section className="card">
+          <h2>Patient assessment · {clinicianAssessment.patient_name}</h2>
+          <p>{new Date(clinicianAssessment.record.created).toLocaleString()} · {clinicianAssessment.record.state.replaceAll('_',' ')}</p>
+          <PatientAssessment report={clinicianAssessment.patient_report}/>
+          <details className="card"><summary>Technical evidence and verification details</summary>
+            <p>Canonical validation: {clinicianAssessment.technical_report.validation_status}</p>
+            <p>Consensus: {clinicianAssessment.technical_report.execution.consensus_status} · Semantic review: {clinicianAssessment.technical_report.critic.semantic_performed?'performed':'not performed'}</p>
+            <p>Evidence records: {Object.keys(clinicianAssessment.technical_report.evidence).length} · Unchecked claims: {clinicianAssessment.technical_report.critic.coverage?.unchecked??0}</p>
+            <pre className="portal-pre">{JSON.stringify(clinicianAssessment.technical_report,null,2)}</pre>
+          </details>
+          <h3>Record clinician review</h3>
+          <form className="form" onSubmit={e=>{
+            e.preventDefault();const form=e.currentTarget;const data=new FormData(form)
+            void action(async()=>{
+              const saved=await json<Review>(`/clinician/records/${opened}/reviews`,'POST',{
+                observations:String(data.get('observations')??''),
+                requested_information:String(data.get('requested_information')??'').split('\n').map(v=>v.trim()).filter(Boolean),
+                suggested_investigations:String(data.get('suggested_investigations')??'').split('\n').map(v=>v.trim()).filter(Boolean),
+              })
+              setReviews([saved,...reviews]);form.reset();setNotice('Review saved and made visible to the patient.')
+            })
+          }}>
+            <label>Observations<textarea name="observations" rows={4} maxLength={4000}/></label>
+            <label>Information to request (one item per line)<textarea name="requested_information" rows={3} maxLength={5000}/></label>
+            <label>Investigations to discuss (one item per line)<textarea name="suggested_investigations" rows={3} maxLength={5000}/></label>
+            <button className="primary" disabled={busy}>Save clinician review</button>
+          </form>
+          <section><h3>Review history</h3>{reviews.length?reviews.map(item=><article className="card" key={item.id}>
+            <p>{item.clinician_name} · {new Date(item.created).toLocaleString()}</p>
+            {item.observations&&<p>{item.observations}</p>}
+            {item.requested_information.map(value=><p key={value}>Information requested: {value}</p>)}
+            {item.suggested_investigations.map(value=><p key={value}>Investigation to discuss: {value}</p>)}
+          </article>):<p>No clinician review has been recorded.</p>}</section>
+        </section>}
+      </>}
       </div>
     </main></div>
 }

@@ -1,4 +1,20 @@
-import {expect,test} from '@playwright/test'
+import {expect,test,type Page} from '@playwright/test'
+import {isPortalAssessmentTerminal} from '../src/portal-status'
+
+async function submitAndWaitForTerminal(page:Page){
+  const submitted=page.waitForResponse(response=>
+    response.url().endsWith('/api/v1/portal/assessments')&&response.request().method()==='POST')
+  await page.getByRole('button',{name:'Run offline assessment'}).click()
+  const response=await submitted
+  expect(response.status()).toBe(202)
+  const receipt=await response.json() as {id:string}
+  await expect.poll(async()=>{
+    const status=await page.request.get(`/api/v1/portal/records/${receipt.id}`)
+    if(!status.ok())return 'unavailable'
+    const state=(await status.json()).state as string
+    return isPortalAssessmentTerminal(state)
+  },{timeout:60_000,intervals:[250,500,1000,2000]}).toBe(true)
+}
 
 for(const width of [1440,390]){
   test(`patient flow and account protection at ${width}px`,async({page})=>{
@@ -23,7 +39,7 @@ for(const width of [1440,390]){
     await page.getByLabel('Are emergency warning signs present?',{exact:false}).selectOption('yes')
     await expect(page.getByRole('alert')).toContainText('seek emergency medical help')
     await page.getByLabel('I confirm all details are synthetic.').check()
-    await page.getByRole('button',{name:'Run offline assessment'}).click()
+    await submitAndWaitForTerminal(page)
     await expect(page.getByRole('heading',{name:'Medical assessment'})).toBeVisible()
     const pdf=page.waitForEvent('download')
     await page.getByRole('button',{name:'Download medical PDF'}).click()
@@ -73,7 +89,7 @@ test('uploads and previews a synthetic image, saves a correction and downloads t
   await expect(page.getByLabel('I confirm all details are synthetic.')).not.toBeChecked()
   await page.getByLabel('Chief complaint').fill('Synthetic report review')
   await page.getByLabel('I confirm all details are synthetic.').check()
-  await page.getByRole('button',{name:'Run offline assessment'}).click()
+  await submitAndWaitForTerminal(page)
   await expect(page.getByRole('heading',{name:'Medical assessment'})).toBeVisible()
   const patientPdf=page.waitForEvent('download')
   await page.getByRole('button',{name:'Download medical PDF'}).click()
@@ -89,4 +105,50 @@ test('uploads and previews a synthetic image, saves a correction and downloads t
   const downloadAgain=page.waitForEvent('download')
   await page.getByRole('link',{name:'Download original document'}).click()
   expect((await downloadAgain).suggestedFilename()).toBe('synthetic.png')
+})
+
+test('patient shares an assessment with an authorized clinician and receives persisted feedback',async({browser,page})=>{
+  const clinician=await browser.newPage()
+  await clinician.goto('/')
+  await clinician.getByRole('button',{name:'Clinician access'}).click()
+  await clinician.getByLabel('Name',{exact:true}).fill('Synthetic clinician')
+  await clinician.getByLabel('Email',{exact:true}).fill('synthetic-clinician@example.test')
+  await clinician.getByLabel('Password',{exact:true}).fill('synthetic-only-password')
+  await clinician.getByLabel('Clinician registration code').fill('test-clinician-invite-code-2026-private')
+  await clinician.getByRole('button',{name:'Register clinician account'}).click()
+  await expect(clinician.getByRole('heading',{name:'Shared assessments'})).toBeVisible()
+
+  await page.goto('/')
+  await page.getByRole('button',{name:'Create account'}).click()
+  await page.getByLabel('Name',{exact:true}).fill('Synthetic patient')
+  await page.getByLabel('Email',{exact:true}).fill('synthetic-share-patient@example.test')
+  await page.getByLabel('Password',{exact:true}).fill('synthetic-only-password')
+  await page.getByRole('button',{name:'Register',exact:true}).click()
+  await page.getByRole('main').getByRole('button',{name:'Start Health Assessment'}).click()
+  await page.getByLabel('Chief complaint').fill('Synthetic recurring headache')
+  await page.getByLabel('Symptoms').fill('Intermittent headache described for several days')
+  await page.getByLabel('I confirm all details are synthetic.').check()
+  await submitAndWaitForTerminal(page)
+  await expect(page.getByRole('heading',{name:'Medical assessment'})).toBeVisible()
+  await page.getByLabel('Clinician account email').fill('synthetic-clinician@example.test')
+  await page.getByRole('button',{name:'Share assessment'}).click()
+  await expect(page.getByText(/Assessment shared with this clinician account/)).toBeVisible()
+
+  await clinician.getByRole('button', {name: /Synthetic recurring headache/i}).click()
+  await expect(clinician.getByRole('heading',{name:/Patient assessment/})).toBeVisible()
+  await clinician.getByText('Technical evidence and verification details').click()
+  await expect(clinician.getByText(/Canonical validation: passed/)).toBeVisible()
+  await clinician.getByLabel('Observations').fill('Please clarify the duration in this synthetic case.')
+  await clinician.getByLabel(/Information to request/).fill('When did the headache begin?')
+  await clinician.getByRole('button',{name:'Save clinician review'}).click()
+  await expect(clinician.getByRole('status')).toContainText('Review saved and made visible to the patient.')
+  expect((await clinician.request.get('/api/v1/portal/records')).status()).toBe(403)
+
+  await page.reload()
+  await page.getByRole('navigation',{name:'Patient navigation'}).getByRole('button',{name:'Assessment History'}).click()
+  await page.getByRole('button',{name:/Synthetic recurring headache/}).click()
+  await expect(page.getByRole('heading',{name:'Clinician feedback'})).toBeVisible()
+  await expect(page.getByText('Please clarify the duration in this synthetic case.')).toBeVisible()
+  await expect(page.getByText('When did the headache begin?')).toBeVisible()
+  await clinician.close()
 })

@@ -4,15 +4,40 @@ import re
 import unicodedata
 from collections import defaultdict
 from hashlib import sha256
+import json
 
 from app.schemas import EvidenceSpecialistOutput, LocalEvidenceSpecialistOutput
 
 from .schemas import (AssessmentInput, ConsensusInput, ConsensusOutput, Contribution, EvidenceReference,
                       EvidenceUse, HypothesisContext, Issue, Item)
 
+HYPOTHESIS_EQUIVALENCE_POLICY = "explicit-medical-synonyms-v1"
+HYPOTHESIS_EQUIVALENCE_GROUPS = {
+    "myocardial infarction": ("heart attack", "myocardial infarction", "acute myocardial infarction"),
+    "hypertension": ("high blood pressure", "hypertension"),
+    "chronic obstructive pulmonary disease": ("copd", "chronic obstructive pulmonary disease"),
+    "gastroesophageal reflux disease": ("gerd", "gastroesophageal reflux disease"),
+    "cerebrovascular accident": ("stroke", "cerebrovascular accident"),
+}
+_HYPOTHESIS_ALIAS_TO_KEY = {
+    normalized: canonical
+    for canonical, aliases in HYPOTHESIS_EQUIVALENCE_GROUPS.items()
+    for normalized in aliases
+}
+HYPOTHESIS_EQUIVALENCE_SHA256 = sha256(json.dumps(
+    {key: list(value) for key, value in HYPOTHESIS_EQUIVALENCE_GROUPS.items()},
+    sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+).encode()).hexdigest()
+
 
 def normalized(text: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+
+
+def hypothesis_key(text: str) -> str:
+    """Merge only explicitly reviewed synonyms; unknown phrases remain distinct."""
+    key = normalized(text).strip(" .,:;()[]")
+    return _HYPOTHESIS_ALIAS_TO_KEY.get(key, key)
 
 
 def stable_id(prefix: str, *parts: str) -> str:
@@ -72,10 +97,10 @@ def _collect_items(data):
         )
         conditions = defaultdict(set)
         interpretations = {}
-        labels = {normalized(label) for label in report.possible_conditions}
+        labels = {hypothesis_key(label) for label in report.possible_conditions}
         if isinstance(report, EvidenceSpecialistOutput):
             for claim in report.evidence_supported_conditions:
-                key = normalized(claim.statement)
+                key = hypothesis_key(claim.statement)
                 if key in labels:
                     conditions[key].update(claim.evidence_ids)
                 else:
@@ -86,7 +111,7 @@ def _collect_items(data):
         allowed = set(entry.evidence_ids)
         for kind, phrases in (*fields, ("evidence_interpretation", [text for text, _ in interpretations.values()])):
             for text in phrases:
-                key = normalized(text)
+                key = hypothesis_key(text) if kind == "hypothesis" else normalized(text)
                 identifier = stable_id("item", kind, key)
                 cites = conditions[key] if kind == "hypothesis" else set()
                 if kind == "evidence_interpretation":

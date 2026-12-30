@@ -312,6 +312,44 @@ def classify_error(error: Exception) -> Failure:
     return transport_failure or Failure("internal_error")
 
 
+def _private_validation_diagnostic(error, schema=None):
+    """Return bounded field paths and stable categories; never preserve values/messages."""
+    if isinstance(error, ValidationError):
+        locations = []
+        failure_category = "schema_validation"
+        for detail in error.errors(include_input=False, include_context=False)[:32]:
+            path = [part for part in detail.get("loc", ()) if type(part) in (str, int)]
+            code = detail.get("type", "unknown")
+            category = {
+                "missing": "missing_field",
+                "extra_forbidden": "extra_field",
+                "literal_error": "enum_mismatch",
+                "string_pattern_mismatch": "pattern_mismatch",
+                "string_too_long": "length_limit",
+                "too_long": "length_limit",
+                "value_error": "contract_invariant",
+            }.get(code, "schema_type_or_constraint")
+            if code == "value_error" and getattr(schema, "__name__", None) in {
+                "LocalEvidenceSpecialistOutput", "LocalStructuredSpecialistOutput"
+            }:
+                category = "differential_consistency_failure"
+                failure_category = category
+            locations.append({"location": path, "category": category})
+        return failure_category, locations
+    if isinstance(error, OutputParserException):
+        message = str(error)
+        if "response cites evidence absent from its context" in message:
+            return "out_of_scope_evidence_reference", []
+        if "identifies a different specialist" in message:
+            return "specialist_identity_mismatch", []
+        if "Compact specialist response could not be mapped" in message:
+            return "compact_contract_mapping", []
+        if "Structured response was invalid or incomplete" in message:
+            return "invalid_or_incomplete_response", []
+        return "output_parser_validation", []
+    return "response_validation_failure", []
+
+
 def _usage_counts(usage: dict | None) -> dict | None:
     if not isinstance(usage, dict):
         return None
@@ -501,6 +539,14 @@ class ModelCalls:
             raise
         except Exception as exc:
             failure = classify_error(exc)
+            if self.local and hasattr(self.invoker, "record_validation_failure"):
+                category, locations = _private_validation_diagnostic(exc, schema)
+                self.invoker.record_validation_failure(
+                    stage=request.stage,
+                    schema=schema,
+                    category=category,
+                    locations=locations,
+                )
             if self.strict_responses and failure.code == "validation":
                 raise InvocationStopped("invalid_structured_response") from None
         if self.optimize_local:

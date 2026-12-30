@@ -44,7 +44,7 @@ class CriticConfig:
             type(value) is not int or not lower <= value <= upper for value, lower, upper in limits
         ):
             raise ValueError("Invalid Critic mode or limit.")
-        if not isfinite(self.timeout_seconds) or not 0 < self.timeout_seconds <= 180:
+        if not isfinite(self.timeout_seconds) or not 0 < self.timeout_seconds <= 420:
             raise ValueError("Invalid Critic timeout.")
 
 

@@ -1,5 +1,6 @@
 import {describe,it,expect,vi} from 'vitest'
 import {api,decode,ratio,safeUrl,terminal} from './api'
+import {isPortalAssessmentTerminal,portalAssessmentTerminalStates} from './portal-status'
 import report from './fixtures/report.json'
 import capabilities from './fixtures/capabilities.json'
 describe('API contract',()=>{
@@ -16,6 +17,13 @@ describe('API contract',()=>{
     expect(ratio(3,10)).toBe('30%')
     expect(terminal('running')).toBe(false)
     expect(terminal('completed')).toBe(true)
+  })
+  it('recognizes terminal portal assessment report states without ending pending work',()=>{
+    for(const state of portalAssessmentTerminalStates)
+      expect(isPortalAssessmentTerminal(state),state).toBe(true)
+    for(const state of ['pending','running','queued','unknown'])
+      expect(isPortalAssessmentTerminal(state),state).toBe(false)
+    expect(terminal('failed_upstream')).toBe(false)
   })
   it('filters unsafe links',()=>{
     expect(safeUrl('javascript:alert(1)')).toBeUndefined()

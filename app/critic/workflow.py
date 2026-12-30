@@ -15,7 +15,8 @@ from app.state import RunContext, valid_case
 from .claims import extract_claims, structural_review
 from .schemas import (SEMANTIC_KINDS, AnswerBatch, Comparison, CriticInput, CriticOutput, EditBatch, Recheck,
                       ReviewedConsensus, ReviewedEdit)
-from .local_wire import LOCAL_COMPARE_PROMPT, LocalComparison
+from .local_wire import (D_CUSTOM_COMPARE_PROMPT, D_CUSTOM_CRITIC_PROFILE, DCustomComparison,
+                         LOCAL_COMPARE_PROMPT, LocalComparison)
 from .verification import (ANSWER_PROMPT, COMPARE_PROMPT, collect_evidence, evidence_payload, pack,
                            plan_questions, require_subset, scope_finding, validate_answers, validate_findings)
 
@@ -72,14 +73,19 @@ Critic data (JSON): {payload}
 
 
 class CallBudget:
-    def __init__(self, run, started):
+    def __init__(self, run, started, stage_prefix=""):
         self.calls = run.prepare()
         self.clock = run.clock
         self.optimized = run.optimize_local
         self.qualification = run.local_qualification
         self.constrained = run.local_constraints
         self.config = run.critic_config
-        self.remaining = self.config.max_provider_attempts
+        self.profile = run.critic_profile
+        self.stage_prefix = stage_prefix
+        current = sum(stage.get("attempt_count", 0) for stage in run.stages.values())
+        global_remaining = (run.max_model_invocations - current
+                            if run.max_model_invocations is not None else self.config.max_provider_attempts)
+        self.remaining = min(self.config.max_provider_attempts, global_remaining)
         timeout = QUALIFICATION_CRITIC_SECONDS if self.qualification else self.config.timeout_seconds
         self.deadline = min(self.calls.deadline, started + timeout)
 
@@ -91,8 +97,12 @@ class CallBudget:
             return None, "attempt_limit"
         if prompt is None:
             return None, "context_limit"
-        following_seconds = (70 if stage == "critic_answer" else
-                             45 if stage.startswith("critic_refine_") else 0) if self.optimized else 0
+        base_stage = stage
+        stage = self.stage_prefix + stage
+        following_seconds = (70 if base_stage == "critic_answer" else
+                             45 if base_stage.startswith("critic_refine_") else 0) if self.optimized else 0
+        if self.config.mode == "cove" and self.profile == D_CUSTOM_CRITIC_PROFILE:
+            following_seconds = 180 if base_stage == "critic_answer" else 0
         if self.qualification:
             following_seconds = qualification_critic_reserve(stage, refine=self.config.mode == "refine")
         output, _ = self.calls.invoke(stage, prompt, template, schema, check, attempt_limit=attempts,
@@ -158,6 +168,9 @@ def _verify(output, data, budget, run):
     comparison_template = COMPACT_COMPARE_PROMPT if run.optimize_local else COMPARE_PROMPT
     if budget.qualification:
         comparison_template = LOCAL_COMPARE_PROMPT
+    d_custom = run.critic_profile == D_CUSTOM_CRITIC_PROFILE
+    if d_custom:
+        comparison_template = D_CUSTOM_COMPARE_PROMPT
     constrained = run.local_constraints
     if constrained:
         answer_template, comparison_template = SCOPED_ANSWER_PROMPT, SCOPED_COMPARE_PROMPT
@@ -182,9 +195,37 @@ def _verify(output, data, budget, run):
             return "partial_verification", {}, registry, retrieval
     output.answers = answer.answers
     by_question = {item.question_id: item for item in answer.answers}
-    rows = [{"claim": claims[question.claim_id].model_dump(), "question": question.question,
-             "answer": by_question[question.id].model_dump(), "sources": evidence_payload(question, registry)}
-            for question in output.questions if question.id in by_question]
+    rows = []
+    item_registry = {item.id: item for item in data.consensus.items}
+    issue_registry = {issue.id: issue for issue in data.consensus.issues}
+    for question in output.questions:
+        if question.id not in by_question:
+            continue
+        claim = claims[question.claim_id]
+        row = {"claim": claim.model_dump(), "question": question.question,
+               "answer": by_question[question.id].model_dump(), "sources": evidence_payload(question, registry)}
+        if d_custom:
+            related_ids = set(claim.contradictory_ids + claim.missing_ids)
+            row["specialist_contributions"] = ([
+                {"specialist": contribution.specialist, "statement": contribution.original,
+                 "evidence_ids": [reference.evidence_id for reference in contribution.evidence]}
+                for contribution in item_registry[claim.item_id].contributions
+            ] if claim.item_id in item_registry else [])
+            row["consensus_context"] = [{"id": identifier, "kind": item_registry[identifier].kind,
+                                         "text": item_registry[identifier].text,
+                                         "specialist_contributions": [
+                                             {"specialist": contribution.specialist,
+                                              "statement": contribution.original}
+                                             for contribution in item_registry[identifier].contributions
+                                         ]}
+                                        for identifier in sorted(related_ids) if identifier in item_registry]
+            row["consensus_issues"] = [issue_registry[identifier].model_dump()
+                                       for identifier in claim.issue_ids if identifier in issue_registry]
+            row["reported_risks"] = {role: data.consensus.reported_risks[role]
+                                     for role in claim.specialists if role in data.consensus.reported_risks}
+            row["safety_concerns"] = {role: data.consensus.safety_concerns[role]
+                                      for role in claim.specialists if role in data.consensus.safety_concerns}
+        rows.append(row)
     prompt, included = _fit(comparison_template, "comparisons", {"case": case}, rows, budget.config.context_bytes,
                             compact_registry=compact_registry, row_prefix="c" if constrained else None)
     compared_ids = {row["claim"]["id"] for row in included}
@@ -192,6 +233,8 @@ def _verify(output, data, budget, run):
     scoped_questions = [compared[row["claim"]["id"]] for row in included]
 
     def mapped_comparison(candidate):
+        if d_custom:
+            return _mapped(candidate.canonical, scoped_questions, scoped_case)
         if constrained:
             return _mapped(scoped.comparisons, candidate, scoped_questions, scoped_case)
         if budget.qualification:
@@ -203,7 +246,8 @@ def _verify(output, data, budget, run):
         if canonical.findings or not constrained:
             validate_findings(canonical, compared, claims, case_ids, registry)
 
-    compare_schema = LocalComparison if budget.qualification else Comparison
+    compare_schema = (DCustomComparison if d_custom else
+                      LocalComparison if budget.qualification else Comparison)
     if constrained:
         compare_schema = scoped.comparison_schema(scoped_questions, scoped_case)
     comparison, reason = budget.call(
@@ -322,7 +366,7 @@ def _refine(output, budget, compared, registry):
     return "iteration_limit"
 
 
-def _execute(state, run, started):
+def _execute(state, run, started, *, stage_prefix=""):
     config = run.critic_config
     original = state.get("consensus_output")
     output = CriticOutput(case_id=run.case_id, mode=config.mode, status="skipped", termination="consensus_unavailable")
@@ -344,6 +388,11 @@ def _execute(state, run, started):
         "Case excerpts preserve source wording. Compound statements are not atomically segmented.",
         "Structural and model checks do not establish clinical accuracy or eliminate correlated model errors.",
     ]
+    if run.critic_profile == D_CUSTOM_CRITIC_PROFILE:
+        output.limitations.append(
+            "D-CUSTOM semantic review is bounded and provisional. Unchecked or unverified claims remain uncertain; "
+            "general evidence and PrimeKG associations do not establish patient-specific diagnoses."
+        )
     if any(item.level == "invalid" for item in output.structural_findings):
         output.status, output.termination, output.partial = "fallback", "structural_validation_failed", True
         return output, timings, []
@@ -351,7 +400,7 @@ def _execute(state, run, started):
         output.termination = "deterministic_only"
         return output, timings, []
 
-    budget = CallBudget(run, started)
+    budget = CallBudget(run, started, stage_prefix=stage_prefix)
     verification_started = run.clock()
     reason, compared, registry, retrieval = _verify(output, data, budget, run)
     timings["verification"] = run.clock() - verification_started
@@ -365,17 +414,27 @@ def _execute(state, run, started):
         incomplete |= output.termination not in ("refinement_completed", "no_material_issues_in_checked_scope",
                                                  "no_further_justified_changes")
     output.partial |= incomplete
+    if run.critic_profile == D_CUSTOM_CRITIC_PROFILE:
+        eligible = sum(claim.kind in SEMANTIC_KINDS for claim in output.claims)
+        if len(output.findings) < eligible:
+            output.partial = True
+            incomplete = True
     if incomplete:
         output.status = "partial" if output.findings else "fallback"
+        if run.critic_profile == D_CUSTOM_CRITIC_PROFILE:
+            output.limitations.append(
+                "The D-CUSTOM semantic Critic did not finish complete claim coverage. Structural and provenance "
+                "checks may have passed, but semantic verification was incomplete."
+            )
     return output, timings, retrieval
 
 
-def critic_agent(state, runtime: Runtime[RunContext]):
+def run_critic(state, runtime: Runtime[RunContext], *, stage_prefix=""):
     run = runtime.context
     if run is None or run.critic_config.mode == "disabled":
         return {}
     started = run.clock()
-    output, timings, retrieval = _execute(state, run, started)
+    output, timings, retrieval = _execute(state, run, started, stage_prefix=stage_prefix)
     records = [value for name, value in run.stages.items() if name.startswith("critic_")]
     eligible = sum(claim.kind in SEMANTIC_KINDS for claim in output.claims)
     additional_ids = {entry.evidence_id for entry in output.verification_evidence}
@@ -385,6 +444,12 @@ def critic_agent(state, runtime: Runtime[RunContext]):
     for field in ("input_tokens", "output_tokens", "total_tokens", "cached_input_tokens", "reasoning_tokens"):
         known = [item[field] for item in usage if item[field] is not None]
         token_usage[field] = sum(known) if known else None
+    semantic_status = (
+        "not_run" if output.status == "skipped" else
+        "not_applicable" if eligible == 0 else
+        "complete" if output.termination == "verification_completed" and len(output.findings) >= eligible else
+        "partial" if output.findings else "not_completed"
+    )
     run.critic_metadata = {
         "mode": output.mode, "limits": asdict(run.critic_config), "status": output.status,
         "trigger": "consensus_available" if output.original_consensus_ref else output.termination,
@@ -394,6 +459,9 @@ def critic_agent(state, runtime: Runtime[RunContext]):
         "unchecked_claim_count": len(output.unchecked_claim_ids), "question_count": len(output.questions),
         "semantic_eligible_count": eligible, "verification_coverage": len(output.findings) / eligible if eligible else None,
         "verdict_counts": dict(Counter(finding.verdict for finding in output.findings)),
+        "unverified_claim_count": (max(0, eligible - len(output.findings))
+                                   + sum(finding.verdict == "unverifiable" for finding in output.findings)),
+        "semantic_verification_status": semantic_status,
         "method": "none" if output.status == "skipped" else "cove" if output.findings else "deterministic",
         "structural_validation": "not_run" if output.status == "skipped" else
         "failed" if any(item.level == "invalid" for item in output.structural_findings) else "passed",
@@ -402,8 +470,8 @@ def critic_agent(state, runtime: Runtime[RunContext]):
                                    if session is not None],
         "verification_retrieval": retrieval, "retrieved_evidence_ids": sorted(additional_ids),
         "context_bytes": sum(record.get("context_bytes", 0) for record in records),
-        "verification_context_bytes": sum(run.stages.get(name, {}).get("context_bytes", 0)
-                                          for name in ("critic_answer", "critic_compare")),
+        "verification_context_bytes": sum(record.get("context_bytes", 0) for name, record in run.stages.items()
+                                          if name.endswith(("critic_answer", "critic_compare"))),
         "provider_attempts": len(attempts), "retry_attempts": sum(record["retry_count"] for record in records),
         "usage": token_usage, "attempts_with_usage": len(usage),
         "refinement_iterations": output.iterations, "refinement_validation": output.refinement_validation,
@@ -413,9 +481,22 @@ def critic_agent(state, runtime: Runtime[RunContext]):
         "budget_status": output.termination if output.termination in ("deadline", "attempt_limit", "context_limit", "local_timeout", "local_upstream_unavailable")
         else "within_limits",
         "fallback": output.status == "fallback" or output.refinement_validation == "rejected",
+        "profile": run.critic_profile,
     }
     if run.report_enabled:
         run.report_review = output.model_copy(deep=True)
     if run.local_qualification:
         run.critic_metadata["effective_timeout_seconds"] = QUALIFICATION_CRITIC_SECONDS
+    if run.refinement_profile != "disabled":
+        run.critic_metadata_history.append(run.critic_metadata)
     return {"critic_output": output}
+
+
+def critic_agent(state, runtime: Runtime[RunContext]):
+    run = runtime.context
+    if run is None or run.critic_config.mode == "disabled":
+        return {}
+    result = run_critic(state, runtime)
+    if run.refinement_profile != "disabled":
+        result["initial_critic_output"] = result["critic_output"]
+    return result

@@ -118,7 +118,7 @@ def test_local_dataset_integrity_split_holdout_and_answer_key(tmp_path):
     from evaluation.benchmarks.datasets import load_splits, mcq_accuracy
 
     test = tmp_path / "test.jsonl"
-    test.write_text(json.dumps({"question": "Fixture?", "options": {"A": "one", "B": "two"},
+    test.write_text(json.dumps({"question": "Fixture?", "options": {"A": "one", "B": "two", "C": "three", "D": "four"},
                                "answer": "one", "answer_idx": "A"}) + "\n")
     checksum = hashlib.sha256(test.read_bytes()).hexdigest()
     data = load_splits({"test": test}, version="fixture", expected_hashes={"test": checksum}, kind="medqa")

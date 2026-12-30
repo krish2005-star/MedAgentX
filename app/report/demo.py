@@ -41,7 +41,7 @@ def demo_graph(path, data_directory=GRAPH_DATA):
     return GraphConfig(path)
 
 
-def _fixture(request, scenario, roles):
+def _fixture(request, scenario, roles, patient_case=None):
     stage = request.stage
     if stage == "planner":
         if scenario == "upstream-failure":
@@ -56,28 +56,54 @@ def _fixture(request, scenario, roles):
     if stage in roles:
         if stage == "Neurology" and scenario == "partial-specialist":
             return ModelResponse({})
+        case_text = (patient_case or request.prompt).casefold()
+        observations = {
+            "Cardiology": (("chest discomfort", "Chest discomfort"),
+                           ("left arm numbness", "Left arm numbness")),
+            "Neurology": (("dizziness", "Dizziness"),
+                          ("no left arm numbness", "No left arm numbness")),
+            "Pulmonology": (("cough", "Persistent cough"),
+                            ("wheezing", "Wheezing"),
+                            ("shortness of breath", "Shortness of breath")),
+            "Gastroenterology": (("abdominal discomfort", "Abdominal discomfort"),
+                                 ("black stool", "Black stool")),
+            "GeneralMedicine": (("hypertension and diabetes", "Reported hypertension and diabetes"),),
+        }
+        possibilities = {
+            "Cardiology": "A heart-related explanation for the reported chest or arm symptoms",
+            "Neurology": "A neurological explanation for the reported dizziness or numbness",
+            "Pulmonology": "An airway-related explanation for the reported cough or wheezing",
+            "Gastroenterology": "A gastrointestinal explanation for the reported abdominal symptoms",
+            "GeneralMedicine": "A medical contributor to the reported hypertension and diabetes",
+        }
+        supporting = [value for trigger, value in observations[stage] if trigger in case_text]
+        possible = [possibilities[stage]] if supporting else []
+        assessment = (
+            "The available synthetic details include " + ", ".join(supporting) + "; the cause remains uncertain."
+            if supporting else "The available synthetic details do not establish a specific medical cause."
+        )
         answer = {
-            "specialist": stage, "assessment": f"Controlled {stage} assessment for the synthetic case.",
-            "rationale": "This response exercises source attribution and uncertainty presentation.",
-            "risk_level": "HIGH" if stage == "Cardiology" else "LOW",
-            "possible_conditions": [f"Fixture {stage} hypothesis"],
-            "supporting_findings": {
-                "Cardiology": ["Left arm numbness", "Chest discomfort"],
-                "Neurology": ["No left arm numbness", "Dizziness"],
-                "Pulmonology": ["Persistent cough"],
-                "Gastroenterology": ["Abdominal discomfort"],
-                "GeneralMedicine": ["Reported hypertension and diabetes"],
-            }[stage],
-            "missing_information": ["Clarify symptom timing.", "Unavailable investigation results."],
-            "limitations": ["Controlled software fixture."],
+            "specialist": stage, "assessment": assessment,
+            "rationale": "This controlled response uses only the synthetic details listed in the intake.",
+            "risk_level": ("HIGH" if stage == "Cardiology" and supporting
+                           else "LOW" if supporting else "UNCERTAIN"),
+            "possible_conditions": possible,
+            "supporting_findings": supporting,
+            "missing_information": ["No physical examination findings were supplied."],
+            "limitations": [],
         }
         for label in ("References (JSON array): ", "Graph relationships (JSON array): "):
             if label in request.prompt:
                 references = json.loads(request.prompt.split(label, 1)[1].splitlines()[0])
-                if references:
+                if references and possible:
                     answer.setdefault("evidence_supported_conditions", []).append({
                         "statement": answer["possible_conditions"][0], "evidence_ids": [references[0]["evidence_id"]],
                     })
+        if request.schema.__name__ == "LocalEvidenceSpecialistOutput":
+            answer["differential_status"] = (
+                "evidence_supported" if answer.get("evidence_supported_conditions")
+                else "tentative" if possible else "insufficient"
+            )
         return ModelResponse(answer)
     if stage.startswith("debate_"):
         payload = json.loads(request.prompt.split("Consensus data (JSON): ", 1)[1])
@@ -85,6 +111,21 @@ def _fixture(request, scenario, roles):
                               "specialist": payload["specialist"], "position": "uncertain"})
     if stage == "consensus":
         payload = json.loads(request.prompt.split("Consensus data (JSON): ", 1)[1])
+        if request.schema.__name__ == "LocalSynthesis":
+            contexts = payload.get("hypothesis_context", [])
+            priorities = []
+            for index, context in enumerate(contexts[:20]):
+                priorities.append({
+                    "h": index,
+                    "f": list(range(min(20, len(context.get("finding_ids", []))))),
+                    "c": list(range(min(20, len(context.get("contradictory_ids", []))))),
+                    "m": list(range(min(20, len(context.get("missing_ids", []))))),
+                    "e": list(range(min(20, len(context.get("evidence", []))))),
+                })
+            missing = payload.get("priority_missing", [])
+            return ModelResponse({"priorities": priorities,
+                                  "missing": list(range(min(20, len(missing)))),
+                                  "abstain": not bool(priorities)})
         return ModelResponse({"hypotheses": [{"hypothesis_id": item["hypothesis_id"]}
                                              for item in payload["hypothesis_context"]]})
 
@@ -94,6 +135,12 @@ def _fixture(request, scenario, roles):
                                            "summary": "The provided material is insufficient for this fixture."}
                                           for item in payload["questions"]]})
     if stage == "critic_compare":
+        if request.schema.__name__ == "DCustomComparison":
+            return ModelResponse({"results": [{
+                "c": index, "v": "insufficient", "why": "Controlled semantic review lacks sufficient evidence.",
+                "act": "clinical_review", "s": [], "o": [], "x": [],
+                "limits": ["Controlled offline response; not clinical validation."],
+            } for index, _item in enumerate(payload["comparisons"])]})
         return ModelResponse({"findings": [{"claim_id": item["claim"]["id"], "verdict": "insufficient",
                                             "rationale": "Controlled comparison for report verification.",
                                             "action": "clinical_review"}
@@ -109,7 +156,8 @@ def _fixture(request, scenario, roles):
 def synthetic_invoker(case_id):
     """Return a controlled provider for a known bundled case."""
     roles = SYNTHETIC_ROUTES[case_id]
-    return lambda request: _fixture(request, "full", roles)
+    case = next(row["patient_case"] for row in load_sample_cases() if row["id"] == case_id)
+    return lambda request: _fixture(request, "full", roles, case)
 
 
 def run_demo(scenario):
@@ -123,7 +171,8 @@ def run_demo(scenario):
               "critic-disabled": "disabled"}.get(scenario, "deterministic")
     with TemporaryDirectory(prefix="medagentx-report-") as work:
         return run_planner(
-            case, case_id=case_id, report=True, invoker=lambda request: _fixture(request, scenario, roles),
+            case, case_id=case_id, report=True,
+            invoker=lambda request: _fixture(request, scenario, roles, case),
             retrieval=RetrievalConfig(top_k=2) if scenario == "full" else None,
             knowledge_graph=demo_graph(Path(work) / "development.sqlite") if scenario == "full" else None,
             consensus=ConsensusConfig(mode=consensus, context_bytes=32_768),
